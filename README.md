@@ -60,6 +60,10 @@ python -m streamlit run app.py --server.headless true
 
 The local working copy at `D:/NFL-Matchup-Board` is not the deployed app. Own media is optional and is read from this checkout's `assets/opponents` directory (or from the deployed repository when you intentionally include those files).
 
+### Preview before upload
+
+Use the board's **Preview your media** link, or open `http://localhost:8501/?preview=media`, to preview local media before uploading it to GitHub. This is a local preview only; it does not manage private media or publish anything. Actual publishing still uses the existing `assets/opponent-media.toml` manifest and converted `.mp4`/`.webm` files. Automatic filename flow is not implemented.
+
 The editable manifest is `assets/opponent-media.toml`. It lists the 49ers' 31 non-San Francisco opponents; blank entries mean no media. Create `assets/opponents` if needed, copy your short `.mp4` or `.webm` file there, then edit the manifest, for example:
 
 ```toml

@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Original media preview</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --board-bg: #0b1016;
+      --board-panel: #121820;
+      --board-chip: #141b23;
+      --board-border: #2a3541;
+      --board-text: #e6edf3;
+      --board-muted: #9aa8b6;
+      --board-accent: #d8a94b;
+      --board-danger: #f58f8f;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-width: 0; background: var(--board-bg); }
+    body { color: var(--board-text); overflow-x: hidden; }
+    button, input, select { font: inherit; }
+    button, select, .file-label { min-height: 2.75rem; }
+    button, select {
+      color: var(--board-text); background: var(--board-chip); border: 1px solid var(--board-border);
+      border-radius: 0.45rem; padding: 0.5rem 0.75rem;
+    }
+    button { cursor: pointer; }
+    button:hover, button.active, select:focus-visible, button:focus-visible, .file-label:focus-within {
+      border-color: var(--board-accent);
+    }
+    button.active { color: var(--board-bg); background: var(--board-accent); }
+    .preview-shell {
+      width: 100%; max-width: 100%; margin: 0 auto; padding: 0.9rem;
+      background: var(--board-bg); overflow-wrap: anywhere;
+    }
+    .preview-shell.phone-mode { width: min(390px, 100%); }
+    .heading { margin: 0; font-size: 1.05rem; line-height: 1.25; }
+    .subheading { margin: 0.25rem 0 0; color: var(--board-muted); font-size: 0.82rem; line-height: 1.4; }
+    .matchup {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
+      gap: 0.7rem; margin-top: 0.9rem; padding: 0.7rem;
+      border: 1px solid var(--board-border); border-radius: 0.65rem; background: var(--board-panel);
+    }
+    .team { min-width: 0; display: flex; align-items: center; gap: 0.55rem; }
+    .team.anchor { justify-content: flex-end; text-align: right; }
+    .team-mark {
+      display: grid; place-items: center; flex: 0 0 auto; width: 2.4rem; height: 2.4rem;
+      border-radius: 50%; color: #fff; background: #aa0000; border: 2px solid #b3995d;
+      font-size: 0.75rem; font-weight: 800; letter-spacing: 0.03em;
+    }
+    .opponent-mark { color: #111820; background: #d8a94b; border-color: #f2d187; }
+    .team-copy { min-width: 0; }
+    .team-label { display: block; color: var(--board-muted); font-size: 0.72rem; letter-spacing: 0.07em; text-transform: uppercase; }
+    .team-name { display: block; font-weight: 700; line-height: 1.25; }
+    .versus { color: var(--board-muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.12em; }
+    #opponent-select { width: 100%; max-width: 15rem; margin-top: 0.3rem; }
+    .context { margin: 0.65rem 0 0; color: var(--board-muted); font-size: 0.8rem; line-height: 1.45; }
+    .controls {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; margin-top: 0.9rem;
+      padding: 0.7rem; border: 1px solid var(--board-border); border-radius: 0.65rem; background: var(--board-panel);
+    }
+    .file-label {
+      display: inline-flex; align-items: center; justify-content: center; padding: 0.5rem 0.75rem;
+      border: 1px solid var(--board-border); border-radius: 0.45rem; background: var(--board-chip);
+      color: var(--board-text); cursor: pointer; font-weight: 650;
+    }
+    #media-file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .layout-toggle { display: inline-flex; flex-wrap: wrap; gap: 0.4rem; margin-left: auto; }
+    .status { min-height: 1.35rem; margin: 0.7rem 0 0; color: var(--board-muted); font-size: 0.82rem; line-height: 1.4; }
+    .status.error { color: var(--board-danger); }
+    .media-frame {
+      width: 100%; max-width: 100%; margin: 0.75rem 0 0; padding: 0.6rem;
+      border: 1px solid var(--board-border); border-radius: 0.65rem; background: #070b10;
+    }
+    .media-frame img, .media-frame video {
+      display: block; width: 100%; max-width: 100%; max-height: 60vh; object-fit: contain; background: #070b10;
+    }
+    .media-caption { margin-top: 0.6rem; color: var(--board-muted); font-size: 0.76rem; line-height: 1.4; }
+    .file-name { margin: 0.45rem 0 0; color: var(--board-muted); font-size: 0.76rem; overflow-wrap: anywhere; }
+    [hidden] { display: none !important; }
+    @media (max-width: 520px) {
+      .preview-shell { padding: 0.65rem; }
+      .matchup { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.4rem; padding: 0.55rem; }
+      .team { gap: 0.35rem; }
+      .team-mark { width: 2rem; height: 2rem; font-size: 0.65rem; }
+      .team-name { font-size: 0.85rem; }
+      .layout-toggle { margin-left: 0; width: 100%; }
+      .layout-toggle button { flex: 1 1 8rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="preview-shell" id="preview-shell">
+    <header>
+      <h1 class="heading">Original file preview</h1>
+      <p class="subheading">A quick local preview before any separate publishing step.</p>
+    </header>
+
+    <section class="matchup" aria-label="Matchup context">
+      <div class="team anchor">
+        <div class="team-copy">
+          <span class="team-label">SF anchor</span>
+          <span class="team-name">San Francisco 49ers</span>
+        </div>
+        <span class="team-mark" aria-hidden="true">SF</span>
+      </div>
+      <span class="versus" aria-hidden="true">VS</span>
+      <div class="team">
+        <span class="team-mark opponent-mark" id="opponent-mark" aria-hidden="true">ARI</span>
+        <div class="team-copy">
+          <label class="team-label" for="opponent-select">Opponent</label>
+          <select id="opponent-select" aria-label="Choose opponent"></select>
+        </div>
+      </div>
+    </section>
+    <p class="context" id="matchup-context">Board context: San Francisco 49ers vs Arizona Cardinals.</p>
+
+    <section class="controls" aria-label="Preview controls">
+      <label class="file-label" for="media-file">Choose a local media file</label>
+      <input id="media-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm">
+      <button id="reset-button" type="button">Reset preview</button>
+      <div class="layout-toggle" role="group" aria-label="Preview width">
+        <button id="full-width-button" type="button" class="active" aria-pressed="true">Full width</button>
+        <button id="phone-width-button" type="button" aria-pressed="false">Phone 390px</button>
+      </div>
+    </section>
+
+    <p class="status" id="status" role="status" aria-live="polite">Choose a PNG, JPEG, WebP, GIF, MP4, or WebM file to preview it here.</p>
+    <figure class="media-frame" id="media-frame" hidden>
+      <img id="image-preview" alt="" hidden>
+      <video id="video-preview" autoplay muted loop playsinline controls hidden></video>
+      <figcaption class="media-caption">This is the original file preview — not an optimized output and not published.</figcaption>
+      <p class="file-name" id="file-name"></p>
+    </figure>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+      const MAX_BYTES = 25 * 1024 * 1024;
+      const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+      const VIDEO_TYPES = new Set(["video/mp4", "video/webm"]);
+      const EXTENSIONS = new Map([
+        ["png", "image"], ["jpg", "image"], ["jpeg", "image"], ["webp", "image"], ["gif", "image"],
+        ["mp4", "video"], ["webm", "video"]
+      ]);
+      const opponents = [
+        ["ARI", "Arizona Cardinals"], ["ATL", "Atlanta Falcons"], ["BAL", "Baltimore Ravens"],
+        ["BUF", "Buffalo Bills"], ["CAR", "Carolina Panthers"], ["CHI", "Chicago Bears"],
+        ["CIN", "Cincinnati Bengals"], ["CLE", "Cleveland Browns"], ["DAL", "Dallas Cowboys"],
+        ["DEN", "Denver Broncos"], ["DET", "Detroit Lions"], ["GB", "Green Bay Packers"],
+        ["HOU", "Houston Texans"], ["IND", "Indianapolis Colts"], ["JAX", "Jacksonville Jaguars"],
+        ["KC", "Kansas City Chiefs"], ["LA", "Los Angeles Rams"], ["LAC", "Los Angeles Chargers"],
+        ["LV", "Las Vegas Raiders"], ["MIA", "Miami Dolphins"], ["MIN", "Minnesota Vikings"],
+        ["NE", "New England Patriots"], ["NO", "New Orleans Saints"], ["NYG", "New York Giants"],
+        ["NYJ", "New York Jets"], ["PHI", "Philadelphia Eagles"], ["PIT", "Pittsburgh Steelers"],
+        ["SEA", "Seattle Seahawks"], ["TB", "Tampa Bay Buccaneers"], ["TEN", "Tennessee Titans"],
+        ["WAS", "Washington Commanders"]
+      ];
+      const shell = document.getElementById("preview-shell");
+      const fileInput = document.getElementById("media-file");
+      const resetButton = document.getElementById("reset-button");
+      const fullWidthButton = document.getElementById("full-width-button");
+      const phoneWidthButton = document.getElementById("phone-width-button");
+      const select = document.getElementById("opponent-select");
+      const mark = document.getElementById("opponent-mark");
+      const context = document.getElementById("matchup-context");
+      const status = document.getElementById("status");
+      const frame = document.getElementById("media-frame");
+      const image = document.getElementById("image-preview");
+      const video = document.getElementById("video-preview");
+      const fileName = document.getElementById("file-name");
+      let objectUrl = null;
+      let generation = 0;
+
+      opponents.forEach(([abbr, name]) => {
+        const option = document.createElement("option");
+        option.value = abbr;
+        option.textContent = name;
+        select.append(option);
+      });
+
+      function setStatus(message, isError) {
+        status.textContent = message;
+        status.classList.toggle("error", Boolean(isError));
+      }
+
+      function releaseObjectUrl() {
+        if (objectUrl !== null) {
+          URL.revokeObjectURL(objectUrl);
+          objectUrl = null;
+        }
+      }
+
+      function clearPreview() {
+        generation += 1;
+        releaseObjectUrl();
+        image.onload = null;
+        image.onerror = null;
+        video.onloadeddata = null;
+        video.onerror = null;
+        image.removeAttribute("src");
+        video.removeAttribute("src");
+        video.load();
+        image.hidden = true;
+        video.hidden = true;
+        frame.hidden = true;
+        fileName.textContent = "";
+      }
+
+      function failPreview(message) {
+        clearPreview();
+        setStatus(message, true);
+      }
+
+      function fileKind(file) {
+        const type = (file.type || "").toLowerCase();
+        if (IMAGE_TYPES.has(type)) return "image";
+        if (VIDEO_TYPES.has(type)) return "video";
+        const parts = file.name.toLowerCase().split(".");
+        return EXTENSIONS.get(parts.length > 1 ? parts.pop() : "") || null;
+      }
+
+      function showMedia(file, kind) {
+        clearPreview();
+        const token = generation;
+        objectUrl = URL.createObjectURL(file);
+        fileName.textContent = file.name;
+        frame.hidden = false;
+        setStatus("Loading local preview…", false);
+        if (kind === "image") {
+          image.hidden = false;
+          image.alt = "Original preview of " + file.name;
+          image.onload = () => {
+            if (token !== generation) return;
+            setStatus("Preview ready. The original local file remains in this browser tab.", false);
+          };
+          image.onerror = () => {
+            if (token === generation) failPreview("This image could not be decoded. Choose another file.");
+          };
+          image.src = objectUrl;
+          return;
+        }
+        video.hidden = false;
+        video.onloadeddata = () => {
+          if (token !== generation) return;
+          setStatus("Preview ready. The original local file remains in this browser tab.", false);
+        };
+        video.onerror = () => {
+          if (token === generation) failPreview("This video could not be decoded. Choose another file.");
+        };
+        video.src = objectUrl;
+        video.load();
+      }
+
+      fileInput.addEventListener("change", () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) {
+          clearPreview();
+          setStatus("Choose a PNG, JPEG, WebP, GIF, MP4, or WebM file to preview it here.", false);
+          return;
+        }
+        const kind = fileKind(file);
+        if (!kind) {
+          fileInput.value = "";
+          failPreview("Unsupported file. Choose PNG, JPEG, WebP, GIF, MP4, or WebM.");
+          return;
+        }
+        if (file.size > MAX_BYTES) {
+          fileInput.value = "";
+          failPreview("That file is larger than the 25 MiB local preview limit.");
+          return;
+        }
+        showMedia(file, kind);
+      });
+
+      resetButton.addEventListener("click", () => {
+        fileInput.value = "";
+        clearPreview();
+        setStatus("Preview reset. Choose a PNG, JPEG, WebP, GIF, MP4, or WebM file.", false);
+      });
+
+      select.addEventListener("change", () => {
+        const selected = select.options[select.selectedIndex];
+        mark.textContent = select.value;
+        context.textContent = "Board context: San Francisco 49ers vs " + selected.textContent + ".";
+      });
+
+      function setWidth(phone) {
+        shell.classList.toggle("phone-mode", phone);
+        fullWidthButton.classList.toggle("active", !phone);
+        phoneWidthButton.classList.toggle("active", phone);
+        fullWidthButton.setAttribute("aria-pressed", String(!phone));
+        phoneWidthButton.setAttribute("aria-pressed", String(phone));
+      }
+      fullWidthButton.addEventListener("click", () => setWidth(false));
+      phoneWidthButton.addEventListener("click", () => setWidth(true));
+      window.addEventListener("pagehide", releaseObjectUrl, { once: true });
+    })();
+  </script>
+</body>
+</html>
