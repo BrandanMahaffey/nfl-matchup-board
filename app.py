@@ -3,28 +3,23 @@
 from __future__ import annotations
 
 import html
+from datetime import datetime, timezone
 from math import nan
 from pathlib import Path
+import time
 from typing import NamedTuple
 from urllib.parse import urlencode
 
+import polars as pl
 import streamlit as st
 
-from data.matchups import (
-    available_weeks,
-    build_week_board,
-    current_week,
-    format_spread,
-    league_adj_epa_rows,
-    league_st_rows,
-    league_team_rows,
-)
-from data.nfelo import elo_snapshot_coverage
+from data.board_cache import snapshot_cache, view_loader
+from data.matchups import format_spread
+from data.opponent_media import render_opponent_media
 from data.theme import THEME_IDS, apply as apply_theme, from_query as theme_from_query
 from data.personnel import injury_status_counts
-from data.schedules import format_kickoff_pt
+from data.schedules import current_week as schedule_current_week, format_kickoff_pt
 from data.teamref import display_color, division, logo_url, pair_colors, team_name
-from data.wide_stats import league_nflverse_rows, league_ngs_rows
 
 _ICON = Path(__file__).with_name("assets") / "nfl-board.png"
 st.set_page_config(
@@ -302,39 +297,56 @@ def _nan(val):
 # --------------------------------------------------------------------------- data
 
 
-@st.cache_data(ttl=3600, show_spinner="Loading nflverse, nfelo and weather data…")
-def _cards(season: int, week: int, _ver: int = 6):
-    return build_week_board(season, week)
+def _snapshot(kind: str, season: int, week: int = 0, *, show_status: bool = True):
+    snapshot, error = snapshot_cache().request(*view_loader(kind, season, week))
+    if snapshot is None:
+        if error:
+            st.error(f"Fresh {kind} data unavailable. Retrying in the background. {error}")
+        else:
+            st.info(f"Preparing {kind} data in the background. This page updates automatically.")
+        st.stop()
+    if show_status:
+        stamp = datetime.fromtimestamp(snapshot.oldest_at, timezone.utc).strftime("%H:%M UTC")
+        age = max(0, int(time.time() - snapshot.oldest_at))
+        if age < 60:
+            age_label = "under 1 minute old"
+        elif age < 3600:
+            age_label = f"{age // 60} minutes old"
+        else:
+            age_label = f"{age // 3600} hours old"
+        st.caption(
+            f"{kind.capitalize()} snapshot · oldest source {stamp} ({age_label}) · "
+            "refreshes in background · maximum age 1 hour"
+        )
+        for warning in snapshot.warnings:
+            st.warning(warning)
+        if error:
+            st.warning(f"Refresh failed; showing the still-fresh snapshot. {error}")
+    return snapshot.payload
 
 
-@st.cache_data(ttl=3600)
-def _weeks(season: int):
-    return available_weeks(season)
+def _cards(season: int, week: int):
+    return _snapshot("board", season, week)["cards"]
 
 
-@st.cache_data(ttl=3600, show_spinner="Loading team form…")
-def _league_teams(season: int, week: int, _ver: int = 2):
-    return league_team_rows(season, week)
+def _league_teams(season: int, week: int):
+    return _snapshot("teams", season, week)["rows"]
 
 
-@st.cache_data(ttl=3600, show_spinner="Adjusting EPA for schedule…")
-def _adj_epa(season: int, week: int, _ver: int = 7):
-    return league_adj_epa_rows(season, week)
+def _adj_epa(season: int, week: int):
+    return _snapshot("board", season, week, show_status=False)["adj_epa"]
 
 
-@st.cache_data(ttl=3600, show_spinner="Loading special teams…")
-def _st_teams(season: int, week: int, _ver: int = 3):
-    return league_st_rows(season, week)
+def _st_teams(season: int, week: int):
+    return _snapshot("special", season, week)
 
 
-@st.cache_data(ttl=3600, show_spinner="Loading nflverse team table…")
-def _nflverse_wide(season: int, week: int, _ver: int = 3):
-    return league_nflverse_rows(season, week)
+def _nflverse_wide(season: int, week: int):
+    return _snapshot("nflverse", season, week)
 
 
-@st.cache_data(ttl=3600, show_spinner="Loading Next Gen Stats…")
-def _ngs_wide(season: int, week: int, _ver: int = 1):
-    return league_ngs_rows(season, week)
+def _ngs_wide(season: int, week: int):
+    return _snapshot("ngs", season, week)
 
 
 def _kickoff_label(c: dict) -> str:
@@ -506,7 +518,7 @@ def _render_board(cards: list[dict], season: int, week: int) -> None:
         game_id = cards[picked[0]].get("game_id")
         if game_id:
             _set_view(season, week, game_id)
-            st.rerun()
+            st.rerun(scope="app")
 
 
 # --------------------------------------------------------------------------- comparison bars
@@ -1102,7 +1114,7 @@ def _render_team_grid(
 
 
 def _render_power_ratings(season: int, week: int) -> None:
-    source_min, source_max = elo_snapshot_coverage(season)
+    source_min, source_max = _snapshot("teams", season, week)["coverage"]
     if source_min is None:
         coverage = "no published source weeks"
     elif source_min == source_max:
@@ -1795,34 +1807,32 @@ def _set_view(season: int, week: int, game: str | None = None, view: str | None 
 
 def _back_to_board(season: int, week: int) -> None:
     st.session_state["board_nonce"] = st.session_state.get("board_nonce", 0) + 1
+    st.session_state["hub_tabs"] = "Matchups"
     _set_view(season, week)
-    st.rerun()
-
+    st.rerun(scope="app")
 
 def _render_hub(cards: list[dict], season: int, week: int) -> None:
-    """The week's games and the league-wide reference tables, all on one page."""
+    """Render only the selected tab; unvisited reference feeds stay unloaded."""
     if cards:
         st.markdown(_board_summary(cards), unsafe_allow_html=True)
-    board, power, stats, adj, nflv, ngs, injuries = st.tabs(
-        ["Matchups", "Power ratings", "Team stats", "Adjusted EPA", "nflverse", "Next Gen", "Injury report"]
+    tabs = st.tabs(
+        ["Matchups", "Power ratings", "Team stats", "Adjusted EPA", "nflverse", "Next Gen", "Injury report"],
+        on_change="rerun",
+        key="hub_tabs",
     )
-    with board:
-        if cards:
-            _render_board(cards, season, week)
-        else:
-            st.warning("No games scheduled for that week.")
-    with power:
-        _render_power_ratings(season, week)
-    with stats:
-        _render_team_stats(season, week)
-    with adj:
-        _render_adj_epa(season, week)
-    with nflv:
-        _render_nflverse_page(season, week)
-    with ngs:
-        _render_ngs_page(season, week)
-    with injuries:
-        _render_league_injuries(cards, season, week)
+    renderers = [
+        lambda: _render_board(cards, season, week) if cards else st.warning("No games scheduled for that week."),
+        lambda: _render_power_ratings(season, week),
+        lambda: _render_team_stats(season, week),
+        lambda: _render_adj_epa(season, week),
+        lambda: _render_nflverse_page(season, week),
+        lambda: _render_ngs_page(season, week),
+        lambda: _render_league_injuries(cards, season, week),
+    ]
+    for tab, render in zip(tabs, renderers):
+        if tab.open:
+            with tab:
+                render()
 
 
 def _render_game(c: dict, season: int, week: int) -> None:
@@ -1842,6 +1852,7 @@ def _render_game(c: dict, season: int, week: int) -> None:
         render_matchup(c)
 
 
+@st.fragment(run_every="15s")
 def main() -> None:
     qp = st.query_params
     seasons = [2026, 2025, 2024]
@@ -1875,23 +1886,24 @@ def main() -> None:
         theme = THEME_IDS[theme_label]
     with season_col:
         season = st.selectbox("Season", seasons, index=seasons.index(qp_season))
+    schedule_rows = _snapshot("schedule", season)
+    schedule = pl.DataFrame(schedule_rows)
+    weeks = sorted({int(row["week"]) for row in schedule_rows if row.get("game_type") == "REG"}) or [1]
+    default_week = schedule_current_week(schedule)
     try:
-        weeks = _weeks(season)
-    except Exception as exc:
-        st.error(f"Could not load the schedule: {exc}")
-        return
-    try:
-        qp_week = int(qp.get("week", current_week(season)))
+        qp_week = int(qp.get("week", default_week))
     except (TypeError, ValueError):
-        qp_week = current_week(season)
+        qp_week = default_week
     if qp_week not in weeks:
-        qp_week = weeks[0] if weeks else 1
+        qp_week = weeks[0]
     with week_col:
         week = st.selectbox("Week", weeks, index=weeks.index(qp_week))
 
     if str(season) != str(qp.get("season", "")) or str(week) != str(qp.get("week", "")) or theme != theme_from_query():
         _set_view(season, week, theme=theme)
-        st.rerun()
+        st.rerun(scope="app")
+
+    render_opponent_media(schedule_rows, season, week)
 
     try:
         cards = _cards(season, week)

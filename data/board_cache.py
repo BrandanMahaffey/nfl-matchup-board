@@ -1,0 +1,54 @@
+"""Named snapshot loaders shared by the UI and optional prewarming job."""
+
+from __future__ import annotations
+
+import atexit
+from functools import partial
+import os
+from pathlib import Path
+import weakref
+
+import streamlit as st
+
+from data.matchups import build_week_board, league_adj_epa_rows, league_st_rows, league_team_rows
+from data.nfelo import elo_snapshot_coverage
+from data.schedules import load_schedules
+from data.snapshots import SnapshotCache
+from data.wide_stats import league_nflverse_rows, league_ngs_rows
+
+
+def snapshot_directory() -> Path:
+    default = Path(__file__).resolve().parents[1] / ".cache" / "snapshots"
+    return Path(os.environ.get("NFL_BOARD_SNAPSHOT_DIR", default))
+
+
+def _close_snapshot_cache(reference) -> None:
+    cache = reference()
+    if cache is not None:
+        cache.close()
+
+
+@st.cache_resource(show_spinner=False)
+def snapshot_cache() -> SnapshotCache:
+    cache = SnapshotCache(snapshot_directory())
+    atexit.register(_close_snapshot_cache, weakref.ref(cache))
+    return cache
+
+
+def _schedule(season: int):
+    return load_schedules(season).to_dicts()
+
+
+def _board(season: int, week: int):
+    return {"cards": build_week_board(season, week), "adj_epa": league_adj_epa_rows(season, week)}
+
+
+def _teams(season: int, week: int):
+    return {"rows": league_team_rows(season, week), "coverage": elo_snapshot_coverage(season)}
+
+
+def view_loader(kind: str, season: int, week: int = 0):
+    loaders = {"schedule": _schedule, "board": _board, "teams": _teams,
+               "special": league_st_rows, "nflverse": league_nflverse_rows, "ngs": league_ngs_rows}
+    loader = partial(loaders[kind], season) if kind == "schedule" else partial(loaders[kind], season, week)
+    return f"v1/{kind}/{season}/{week}", loader

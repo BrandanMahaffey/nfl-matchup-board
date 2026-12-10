@@ -1,0 +1,39 @@
+name: Keep Streamlit app warm
+
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  KEEP_WARM_URL: https://nfl-board.streamlit.app/
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: streamlit-keep-warm
+      cancel-in-progress: true
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Install Playwright in a temporary directory
+        run: |
+          temp_dir=$(mktemp -d)
+          echo "PLAYWRIGHT_DIR=$temp_dir" >> "$GITHUB_ENV"
+          cd "$temp_dir"
+          npm init --yes >/dev/null 2>&1
+          npm install --no-save --no-package-lock playwright@1.65.1
+          npx playwright install --with-deps chromium
+      - name: Visit the app
+        run: node "$GITHUB_WORKSPACE/scripts/keep-warm.mjs" "$KEEP_WARM_URL"
+        env:
+          NODE_PATH: ${{ env.PLAYWRIGHT_DIR }}/node_modules

@@ -56,6 +56,47 @@ python -m streamlit run app.py --server.headless true
 
 `NFL_BOARD_PORT` is an optional local-launcher port override. For a server command, use Streamlit's `--server.port` and `--server.address` options (or `STREAMLIT_SERVER_PORT` and `STREAMLIT_SERVER_ADDRESS`).
 
+### Local opponent media (49ers)
+
+The local working copy at `D:/NFL-Matchup-Board` is not the deployed app. Own media is optional and is read from this checkout's `assets/opponents` directory (or from the deployed repository when you intentionally include those files).
+
+The editable manifest is `assets/opponent-media.toml`. It lists the 49ers' 31 non-San Francisco opponents; blank entries mean no media. Create `assets/opponents` if needed, copy your short `.mp4` or `.webm` file there, then edit the manifest, for example:
+
+```toml
+[opponents]
+SEA = "my-seahawks.mp4"
+```
+
+The 49ers are always the favorite-team anchor; home versus away does not change the assigned media. The default is the opponent for the current regular-season week. A manually selected season/week follows the view. On a bye, or when an entry is blank, missing, invalid, or unset, the caption explains the status; no stock clip is substituted. Manifest changes are picked up by the UI fragment reload (about 15 seconds); restarting the server is not required.
+
+Convert photos, GIFs, or videos offline with the bundled CLI. It requires the already-installed `ffmpeg` and `ffprobe`, strips audio, and defaults to a short 720px, 8-second output no larger than 8 MiB. MP4 output uses faststart; MP4 and WebM are supported:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\convert-media.py "C:\path with spaces\seahawks.gif" --format mp4
+.\.venv\Scripts\python.exe scripts\convert-media.py "C:\path with spaces\clip.mov" --format webm --output assets\opponents\my-seahawks.webm
+```
+
+The command prints the output file path. Quote source and output paths, especially when they contain spaces.
+
+### Snapshots and refresh
+
+The board uses persisted, snapshot-backed views for warm startup. A warm snapshot can render immediately while a background refresh runs. A cold start has no usable snapshot: the header reports pending/loading rather than displaying a fabricated board. Only views recently requested and still in use are refreshed proactively, about every 45 minutes; failures retry after 60 seconds. Snapshots whose actual provider-fetch timestamp is at least one hour old are rejected. Optional source failures remain warnings or missing values.
+
+The board scores use this same freshness budget; live scores are not an uncached exception, and no provider's accuracy or timeliness is guaranteed. Set `NFL_BOARD_SNAPSHOT_DIR` to place durable snapshots on another disk:
+
+```powershell
+$env:NFL_BOARD_SNAPSHOT_DIR = "D:\nfl-board-snapshots"
+```
+
+For a scheduled prewarm (for example, every 30 minutes in Task Scheduler or cron), run with the repository's virtual-environment Python:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\refresh-data.py --season 2026
+.\.venv\Scripts\python.exe scripts\refresh-data.py --season 2026 --week 10 --all-views
+```
+
+The first form follows the current regular week; `--week` selects one explicitly and `--all-views` also prewarms reference tabs. Schedule this job before launching the app if you want a warm local start. Cloud services may sleep and have ephemeral filesystems; a guaranteed always-warm production setup needs an external scheduler and durable shared snapshot storage. This is not a distributed cache provided by the app.
+
 ## Streamlit Community Cloud
 
 This is a Streamlit server application with server-side data fetches and WebSockets; static hosting and SPA fallback configuration are not supported.
@@ -71,14 +112,24 @@ Deployment requires GitHub access to the repository and a Streamlit Community Cl
 
 Cloud can sleep and cold-start time is variable, and public feeds can be unavailable, rate-limited, or change schema. Do not promise a fixed wake-up time.
 
+### Optional free Community Cloud keep-warm
+
+For the deployed app, `https://nfl-board.streamlit.app/`, the planned `.github/workflows/keep-warm.yml` runs `scripts/keep-warm.mjs` on a public GitHub Actions runner every 30 minutes (at minute 17 and 47), with `workflow_dispatch` for a manual run. GitHub Actions is free for this public repository, subject to GitHub's platform limits. The workflow only starts after it is pushed to the repository's default branch and Actions are enabled.
+
+The script makes a real browser visit rather than a basic HTTP ping, so it establishes an app session and exercises the deployed UI. This is best effort, not a guarantee that Streamlit will not sleep or restart: Community Cloud's documented hibernation policy sleeps apps after 12 hours without traffic. Scheduled workflows can also be delayed, and GitHub may disable scheduled workflows in public repositories after 60 days of repository inactivity. See [Streamlit app management and hibernation](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app) and [GitHub scheduled workflows](https://docs.github.com/en/actions/using-workflows/events-that-trigger-workflows#schedule).
+
+The running worker refreshes recently used views about every 45 minutes, and the UI polls about every 15 seconds. Keep-warm visits may help keep those workers active, but no external durable snapshot store is implemented. The server-side cache is shared across visitors; the `D:\NFL-Matchup-Board` development copy is not a visitor dependency.
+
+
 ## Data, coverage, and operational limits
 
-- Public feeds can be slow, unavailable, rate-limited, or change schema. The source-fetch layer and derived board layer each cache for one hour; live scores are not cached.
+- Public feeds can be slow, unavailable, rate-limited, or change schema. Snapshot loading keeps provider work out of the Streamlit request thread; expired snapshots are never returned, even during an outage.
 - External ESPN logos can fail independently of the board.
 - Play-by-play data can use substantial memory. Supported seasons are hardcoded to **2024–2026**, with a regular-season selector. Statistics through the prior week are available; week 1 has blank prior-week comparisons.
 - nfelo is a latest published current snapshot, not a historical archive: the board preserves each team's published source week and may show a mixed source-week range. No future or cross-season ratings are implied, and ratings are not strict historical/pregame values.
 - Historical 2024 depth weekly charts have coarse timestamps; newer charts use a timestamp cutoff. Injury-report snapshots are reconstructed from nflverse's week-by-week reports. Each team's latest game/practice report carries into the upcoming matchup week until that team files a newer report; players absent from that newer team report then expire. IR/PUP/NFI/suspension status comes from the latest nflverse weekly roster snapshot at or before the selected week; only players present in that complete snapshot are shown. **Pressure %** is the team pressure rate, volume-weighted across quarterbacks within each week and across weeks, not the most-pressured-QB rate.
 - Mandatory schedule failures stop with an error. Optional source failures show a warning or missing values rather than silently presenting healthy-looking zeros.
+
 
 ## Maintenance priorities
 

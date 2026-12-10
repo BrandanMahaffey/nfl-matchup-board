@@ -8,6 +8,7 @@ from streamlit.runtime.caching.ttl_cache import TTLCache
 from data import io, matchups, nfelo, schedules
 
 
+
 class PipelineRegressions(unittest.TestCase):
     def test_programming_errors_are_not_suppressed(self):
         with self.assertRaises(KeyError):
@@ -73,6 +74,15 @@ class PipelineRegressions(unittest.TestCase):
             with self.assertRaises(io.DataLoadError) as caught:
                 io.load_csv("https://github.com/nflverse/data.csv")
         self.assertIsInstance(caught.exception.__cause__, pl.exceptions.PolarsError)
+
+    def test_snapshot_deduplicates_and_bypasses_streamlit_cache(self):
+        frame = pl.DataFrame({"value": [1]})
+        with patch.object(io, "_load_csv", return_value=frame) as load:
+            with io.source_snapshot() as status:
+                self.assertIs(io.load_csv("same.csv"), frame)
+                self.assertIs(io.load_csv("same.csv"), frame)
+        load.assert_called_once_with("same.csv")
+        self.assertEqual(status.warnings, [])
 
 
 if __name__ == "__main__":

@@ -1,17 +1,24 @@
 """Game weather from schedule data and Open-Meteo forecasts."""
 
-from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from datetime import date, datetime, time, timedelta
+from threading import RLock
+import time as time_module
 from zoneinfo import ZoneInfo
 
 import httpx
 import polars as pl
 
+from data.io import _record_source_request, _record_source_warning
+
 _EASTERN = ZoneInfo("America/New_York")
 _FORECAST_TIMEOUT = 20.0
+_FORECAST_TTL = 300.0
 _DEFAULT_KICKOFF = time(13, 0)
 _FORECAST_CACHE: dict[tuple[float, float, str], dict[str, list]] = {}
+_FORECAST_CACHE_TIMES: dict[tuple[float, float, str], float] = {}
+_FORECAST_CACHE_LOCK = RLock()
 
 # stadium_id -> (latitude, longitude)
 STADIUMS: dict[str, tuple[float, float]] = {
@@ -108,8 +115,19 @@ def _kickoff_datetime(gameday: object, gametime: object) -> datetime | None:
 
 def _fetch_forecast(lat: float, lon: float, day: date) -> dict[str, list] | None:
     cache_key = (lat, lon, day.isoformat())
-    if cache_key in _FORECAST_CACHE:
-        return _FORECAST_CACHE[cache_key]
+    now = time_module.time()
+    with _FORECAST_CACHE_LOCK:
+        cached = _FORECAST_CACHE.get(cache_key)
+        cached_at = _FORECAST_CACHE_TIMES.get(cache_key)
+        if (
+            cached is not None
+            and cached_at is not None
+            and 0.0 <= now - cached_at <= _FORECAST_TTL
+        ):
+            _record_source_request(cached_at)
+            return cached
+        _FORECAST_CACHE.pop(cache_key, None)
+        _FORECAST_CACHE_TIMES.pop(cache_key, None)
 
     historical = day < datetime.now(_EASTERN).date() - timedelta(days=5)
     endpoint = (
@@ -125,20 +143,31 @@ def _fetch_forecast(lat: float, lon: float, day: date) -> dict[str, list] | None
         f"&start_date={day.isoformat()}&end_date={day.isoformat()}"
     )
     try:
+        request_started = time_module.time()
+        _record_source_request(request_started)
         response = httpx.get(url, timeout=_FORECAST_TIMEOUT)
         response.raise_for_status()
         payload = response.json()
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ValueError) as exc:
+        _record_source_warning(
+            f"Unable to load weather source open-meteo "
+            f"(request error: {type(exc).__name__})."
+        )
         return None
 
     if not isinstance(payload, dict):
+        _record_source_warning("Unable to load weather source open-meteo (invalid JSON payload).")
         return None
 
     hourly = payload.get("hourly")
     if not isinstance(hourly, dict):
+        _record_source_warning("Unable to load weather source open-meteo (invalid hourly data).")
         return None
 
-    _FORECAST_CACHE[cache_key] = hourly
+    fetched_at = request_started
+    with _FORECAST_CACHE_LOCK:
+        _FORECAST_CACHE[cache_key] = hourly
+        _FORECAST_CACHE_TIMES[cache_key] = fetched_at
     return hourly
 
 
@@ -201,13 +230,21 @@ def weather_for_games(games: pl.DataFrame) -> pl.DataFrame:
     outdoor_games = [
         game for game in game_rows if str(game.get("venue") or "").lower() == "outdoor"
     ]
-    forecasts: dict[object, tuple[datetime | None, dict[str, list] | None]] = {}
     if outdoor_games:
+        context = copy_context()
         with ThreadPoolExecutor(max_workers=min(8, len(outdoor_games))) as executor:
-            forecasts = {
-                game.get("game_id"): forecast
-                for game, forecast in zip(outdoor_games, executor.map(_game_forecast, outdoor_games))
-            }
+            futures = [
+                executor.submit(
+                    (lambda ctx, game: ctx.run(_game_forecast, game)),
+                    context.copy(),
+                    game,
+                )
+                for game in outdoor_games
+            ]
+            forecasts = {}
+            for game, future in zip(outdoor_games, futures):
+                forecast = future.result()
+                forecasts[game.get("game_id")] = forecast
 
     rows: list[dict[str, object]] = []
     for game in game_rows:
