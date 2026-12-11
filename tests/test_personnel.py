@@ -272,3 +272,69 @@ class PersonnelTests(TestCase):
 
         self.assertEqual(current.get_column("full_name").to_list(), ["Persistent"])
         self.assertTrue(current.row(0, named=True)["is_carried"])
+
+    def test_late_injury_text_survives_state_derivation_and_report_merge(self):
+        count = 129
+        for injury_column in ("report_primary_injury", "practice_primary_injury"):
+            with self.subTest(injury_column=injury_column):
+                injuries = pl.DataFrame({
+                    "season": [2026] * count,
+                    "team": ["LA"] * count,
+                    "week": [14] * count,
+                    "gsis_id": [f"weekly-{index}" for index in range(count)],
+                    "position": ["WR"] * count,
+                    "full_name": [f"Player {index:03}" for index in range(count)],
+                    "report_status": ["Out"] * count,
+                    "practice_status": [None] * (count - 1) + ["Did Not Participate"],
+                    "report_primary_injury": [None] * count,
+                    "practice_primary_injury": [None] * count,
+                }).with_columns(
+                    pl.Series(injury_column, [None] * (count - 1) + ["Shoulder"], dtype=pl.String)
+                )
+                current = personnel.derive_injury_states(injuries, through_week=14, teams=["LA"])
+                late = current.filter(pl.col("gsis_id") == "weekly-128").row(0, named=True)
+                self.assertEqual(late[injury_column], "Shoulder")
+                with patch.object(personnel, "load_csv", side_effect=[injuries, pl.DataFrame()]):
+                    merged = personnel.key_injuries(2026, 14, ["LA"])
+                records = personnel.injury_records(merged, None, None, "LA")
+                self.assertEqual(len(records), count)
+                player = next(row for row in records if row["player"] == "Player 128")
+                self.assertEqual(player["injury"], "Shoulder")
+                self.assertEqual(player["practice"], "Did Not Participate")
+                self.assertEqual(player["status"], "out")
+
+    def test_late_roster_identifier_and_designation_survive_merge(self):
+        count = 129
+        rosters = pl.DataFrame({
+            "season": [2026] * count,
+            "team": ["LA"] * count,
+            "week": [14] * count,
+            "game_type": ["REG"] * count,
+            "gsis_id": [None] * (count - 1) + ["late-reserve"],
+            "position": ["WR"] * count,
+            "full_name": [f"Reserve {index:03}" for index in range(count)],
+            "status": ["RES"] * count,
+            "status_description_abbr": ["R01"] * count,
+        })
+        current = personnel.derive_roster_designations(rosters, through_week=14, teams=["LA"])
+        late = current.filter(pl.col("gsis_id") == "late-reserve").row(0, named=True)
+        self.assertEqual(late["full_name"], "Reserve 128")
+        self.assertEqual(late["roster_status"], "ir")
+        weekly = pl.DataFrame({
+            "team": ["LA"] * count,
+            "week": [14] * count,
+            "gsis_id": [f"weekly-{index}" for index in range(count)],
+            "position": ["WR"] * count,
+            "full_name": [f"Weekly {index:03}" for index in range(count)],
+            "report_status": ["Out"] * count,
+            "report_primary_injury": [None] * count,
+            "practice_status": [None] * count,
+        })
+        with patch.object(personnel, "load_csv", side_effect=[weekly, rosters]):
+            merged = personnel.key_injuries(2026, 14, ["LA"])
+        records = personnel.injury_records(merged, None, None, "LA")
+        self.assertEqual(len(records), count * 2)
+        reserve = next(row for row in records if row["player"] == "Reserve 128")
+        self.assertEqual(reserve["roster_status"], "ir")
+        self.assertIsNone(reserve["status"])
+        self.assertEqual(reserve["injury"], "")

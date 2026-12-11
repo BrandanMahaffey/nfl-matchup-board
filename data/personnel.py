@@ -47,25 +47,26 @@ _DIRECT_ROSTER_STATUSES = {
 }
 
 
+_INJURY_SCHEMA = {
+    "season": pl.Int64,
+    "team": pl.String,
+    "week": pl.Int64,
+    "gsis_id": pl.String,
+    "position": pl.String,
+    "full_name": pl.String,
+    "report_status": pl.String,
+    "report_primary_injury": pl.String,
+    "practice_status": pl.String,
+    "first_reported_week": pl.Int64,
+    "last_reported_week": pl.Int64,
+    "is_carried": pl.Boolean,
+    "roster_status": pl.String,
+    "is_key": pl.Boolean,
+}
+
+
 def _empty_injuries() -> pl.DataFrame:
-    return pl.DataFrame(
-        schema={
-            "season": pl.Int64,
-            "team": pl.String,
-            "week": pl.Int64,
-            "gsis_id": pl.String,
-            "position": pl.String,
-            "full_name": pl.String,
-            "report_status": pl.String,
-            "report_primary_injury": pl.String,
-            "practice_status": pl.String,
-            "first_reported_week": pl.Int64,
-            "last_reported_week": pl.Int64,
-            "is_carried": pl.Boolean,
-            "roster_status": pl.String,
-            "is_key": pl.Boolean,
-        }
-    )
+    return pl.DataFrame(schema=_INJURY_SCHEMA)
 
 
 def _empty_starters() -> pl.DataFrame:
@@ -311,7 +312,7 @@ def derive_injury_states(injuries: pl.DataFrame, through_week: int, teams=None) 
     history = injury_state_history(injuries, through_week, teams)
     if not history or not history[-1]["rows"]:
         return _empty_injuries()
-    return pl.DataFrame(history[-1]["rows"])
+    return pl.DataFrame(history[-1]["rows"], schema_overrides={**injuries.schema, **_INJURY_SCHEMA})
 
 
 def derive_roster_designations(
@@ -386,7 +387,7 @@ def derive_roster_designations(
                 "roster_status": roster_status,
             }
         )
-    return pl.DataFrame(current) if current else _empty_injuries()
+    return pl.DataFrame(current, schema_overrides=_INJURY_SCHEMA) if current else _empty_injuries()
 
 
 def _merge_injury_states(injuries: pl.DataFrame, roster: pl.DataFrame) -> pl.DataFrame:
@@ -402,7 +403,10 @@ def _merge_injury_states(injuries: pl.DataFrame, roster: pl.DataFrame) -> pl.Dat
             merged[identity]["roster_status"] = row.get("roster_status")
         else:
             merged[identity] = row
-    return pl.DataFrame(list(merged.values())) if merged else _empty_injuries()
+    return (
+        pl.DataFrame(list(merged.values()), schema_overrides={**injuries.schema, **_INJURY_SCHEMA})
+        if merged else _empty_injuries()
+    )
 
 
 def key_injuries(season: int, week: int, teams: list[str]) -> pl.DataFrame:
