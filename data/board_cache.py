@@ -1,4 +1,4 @@
-"""Named snapshot loaders shared by the UI and optional prewarming job."""
+"""Shared snapshot loaders and background warming for the UI and scheduled job."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from functools import partial
 import os
 from pathlib import Path
 import weakref
+from typing import NamedTuple
 
 import streamlit as st
 
@@ -16,6 +17,13 @@ from data.nfelo import elo_snapshot_coverage
 from data.schedules import load_schedules
 from data.snapshots import SnapshotCache
 from data.wide_stats import league_nflverse_rows, league_ngs_rows
+
+WARM_VIEWS = ("board", "teams", "ngs", "nflverse", "special", "bracket")
+
+
+class WarmState(NamedTuple):
+    status: str
+    failed: tuple[str, ...]
 
 
 
@@ -59,3 +67,17 @@ def view_loader(kind: str, season: int, week: int = 0):
         loader = partial(loaders[kind], season, week)
         key_week = week
     return f"v1/{kind}/{season}/{key_week}", loader
+
+
+def warm_views(cache: SnapshotCache, season: int, week: int) -> WarmState:
+    """Queue every tab without doing provider work on the UI thread."""
+    pending = False
+    failed = []
+    for kind in WARM_VIEWS:
+        snapshot, error = cache.request(*view_loader(kind, season, week))
+        if snapshot is None:
+            pending = True
+            if error:
+                failed.append(kind)
+    status = "error" if failed else "warming" if pending else "ready"
+    return WarmState(status, tuple(failed))

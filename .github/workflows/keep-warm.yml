@@ -33,7 +33,7 @@ jobs:
           npm init --yes >/dev/null 2>&1
           npm install --no-save --no-package-lock playwright@1.65.1
           npx playwright install --with-deps chromium
-      - name: Visit the app
+      - name: Warm all tab data
         run: node "$GITHUB_WORKSPACE/scripts/keep-warm.mjs" "$KEEP_WARM_URL"
         env:
           NODE_PATH: ${{ env.PLAYWRIGHT_DIR }}/node_modules

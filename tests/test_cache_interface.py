@@ -57,26 +57,22 @@ class CacheInterfaceTests(unittest.TestCase):
         self.assertTrue(any("NFL Matchup Board" in item.value for item in app.markdown))
         self.assertEqual(len(app.selectbox), 2)
 
-    def test_warm_start_shows_board_without_loading_unvisited_reference_views(self):
+    def test_warm_board_renders_while_reference_snapshots_prepare(self):
         self.snapshot("schedule", [_GAME])
         self.snapshot("board", {"cards": [_GAME], "adj_epa": []})
         app = self.run_app()
         self.assertFalse(app.exception)
         self.assertEqual([tab.label for tab in app.tabs][-2:], ["Injury report", "The Bracket"])
-        self.assertEqual(set(self.cache._entries), {view_loader("schedule", 2026)[0],
-                                                   view_loader("board", 2026, 9)[0]})
         board = next(item.proto.body for item in app.get("html") if 'class="matchup-board"' in item.proto.body)
         self.assertIn("SEA @ SF", board)
         self.assertIn("game=2026_09_SEA_SF", board)
         self.assertFalse(any("oldest source" in item.value or "49ers opponent:" in item.value for item in app.caption))
 
-    def test_selected_reference_tab_loads_only_after_navigation(self):
+    def test_reference_tab_renders_its_prepared_snapshot(self):
         self.snapshot("schedule", [_GAME])
         self.snapshot("board", {"cards": [_GAME], "adj_epa": []})
         self.snapshot("teams", {"rows": [_TEAM], "coverage": [1, 8]})
         app = self.run_app()
-        self.assertEqual(set(self.cache._entries), {view_loader("schedule", 2026)[0],
-                                                   view_loader("board", 2026, 9)[0]})
 
         app.session_state["hub_tabs"] = "Power ratings"
         app.run()
@@ -109,7 +105,6 @@ class CacheInterfaceTests(unittest.TestCase):
         self.assertTrue(any("San Francisco" in item.proto.body for item in app.get("html")))
         app.selectbox[2].select(10).run()
         self.assertFalse(app.exception)
-        self.assertEqual(set(self.cache._entries), {view_loader("schedule", 2026)[0], key})
         self.assertTrue(any("Buffalo" in item.proto.body for item in app.get("html")))
 
     def test_expired_board_is_not_presented_while_refresh_is_pending(self):

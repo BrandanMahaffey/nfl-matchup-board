@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import polars as pl
 
-from data.board_cache import snapshot_directory, view_loader
+from data.board_cache import WARM_VIEWS, snapshot_directory, view_loader
 from data.schedules import current_week
 from data.snapshots import SnapshotCache
 
@@ -58,7 +58,7 @@ def main():
         if week is None:
             return 1
 
-        kinds = ["board", "teams", "special", "nflverse", "ngs", "bracket"] if args.all_views else ["board"]
+        kinds = WARM_VIEWS if args.all_views else ("board",)
         for kind in kinds:
             try:
                 snapshot = cache.refresh(*view_loader(kind, season, week))

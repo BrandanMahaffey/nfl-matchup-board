@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 import polars as pl
 import streamlit as st
 
-from data.board_cache import snapshot_cache, view_loader
+from data.board_cache import snapshot_cache, view_loader, warm_views
 from data.board_view import BoardRow, render_board
 from data.matchups import format_spread
 from data.opponent_media import render_border_media, render_opponent_media
@@ -1775,7 +1775,7 @@ def _render_bracket_page(season: int) -> None:
 
 
 def _render_hub(cards: list[dict], season: int, week: int) -> None:
-    """Render only the selected tab; unvisited reference feeds stay unloaded."""
+    """Render only the selected tab; data warming is independent of navigation."""
     if cards:
         st.markdown(_board_summary(cards), unsafe_allow_html=True)
     tabs = st.tabs(
@@ -1816,6 +1816,16 @@ def _render_game(c: dict, season: int, week: int) -> None:
         render_matchup(c)
 
 
+def _masthead_html(sources: str, status: str = "warming", failed: tuple[str, ...] = ()) -> str:
+    return (
+        f'<div class="masthead" data-nfl-cache-status="{html.escape(status, quote=True)}" '
+        f'data-nfl-cache-errors="{html.escape(",".join(failed), quote=True)}">'
+        '<h1>NFL Matchup Board</h1></div>'
+        f'<div class="sub desktop-sources">Sources: {sources}</div>'
+        f'<details class="mobile-sources"><summary>Sources</summary>{sources}</details>'
+    )
+
+
 @st.fragment(run_every="15s")
 def main(*, media_preview: tuple[bytes, str] | None = None) -> None:
     qp = st.query_params
@@ -1839,12 +1849,8 @@ def main(*, media_preview: tuple[bytes, str] | None = None) -> None:
             '<a href="https://www.nfeloapp.com/" title="https://www.nfeloapp.com/" target="_blank" rel="noopener noreferrer">nfelo</a> | '
             '<a href="https://open-meteo.com/" title="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>'
         )
-        st.markdown(
-            '<div class="masthead"><h1>NFL Matchup Board</h1></div>'
-            f'<div class="sub desktop-sources">Sources: {sources}</div>'
-            f'<details class="mobile-sources"><summary>Sources</summary>{sources}</details>',
-            unsafe_allow_html=True,
-        )
+        masthead = st.empty()
+        masthead.markdown(_masthead_html(sources), unsafe_allow_html=True)
     with theme_col:
         theme_label = st.selectbox("Theme", list(THEME_IDS), index=list(THEME_IDS.values()).index(theme))
         theme = THEME_IDS[theme_label]
@@ -1866,6 +1872,9 @@ def main(*, media_preview: tuple[bytes, str] | None = None) -> None:
     if str(season) != str(qp.get("season", "")) or str(week) != str(qp.get("week", "")) or theme != theme_from_query():
         _set_view(season, week, theme=theme)
         st.rerun(scope="app")
+
+    warm = warm_views(snapshot_cache(), season, week)
+    masthead.markdown(_masthead_html(sources, warm.status, warm.failed), unsafe_allow_html=True)
 
     try:
         bracket_selected = st.session_state.get("hub_tabs") == "The Bracket" and not qp.get("game")

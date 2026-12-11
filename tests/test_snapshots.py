@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from data.board_cache import WARM_VIEWS, warm_views
 from data.snapshots import MAX_AGE, REFRESH_AGE, Snapshot, SnapshotCache
 
 
@@ -121,6 +122,67 @@ class SnapshotTests(unittest.TestCase):
         finally:
             release.set()
             worker.close()
+
+    def test_all_tab_data_warms_before_the_first_reference_visit(self):
+        release = threading.Event()
+        payloads = {kind: {"feed": kind, "teams": ["SF", "LA"]} for kind in WARM_VIEWS}
+
+        def loader(kind, season, week):
+            def load():
+                if not release.wait(3):
+                    raise RuntimeError("test did not release provider")
+                return payloads[kind]
+            return f"v1/{kind}/{season}/{week}", load
+
+        worker = SnapshotCache(Path(self.directory.name), clock=lambda: self.now[0])
+        try:
+            with patch("data.board_cache.view_loader", side_effect=loader):
+                self.assertEqual(warm_views(worker, 2026, 14).status, "warming")
+                release.set()
+                with worker._condition:
+                    self.assertTrue(worker._condition.wait_for(
+                        lambda: len(worker._entries) == len(payloads)
+                        and all(entry.snapshot is not None for entry in worker._entries.values()),
+                        timeout=3,
+                    ))
+                self.assertEqual(warm_views(worker, 2026, 14).status, "ready")
+            restarted = SnapshotCache(Path(self.directory.name), clock=lambda: self.now[0], start_worker=False)
+            try:
+                ngs, error = restarted.request("v1/ngs/2026/14", lambda: self.fail("visitor must not fetch"))
+                self.assertEqual(ngs.payload, {"feed": "ngs", "teams": ["SF", "LA"]})
+                self.assertIsNone(error)
+            finally:
+                restarted.close()
+        finally:
+            release.set()
+            worker.close()
+
+    def test_warm_readiness_rejects_expired_views_and_recovers_after_failure(self):
+        def loader(kind, season, week):
+            return f"{kind}/{season}/{week}", lambda: {"feed": kind}
+
+        with patch("data.board_cache.view_loader", side_effect=loader):
+            for kind in WARM_VIEWS:
+                self.cache.refresh(*loader(kind, 2026, 14))
+            self.assertEqual(warm_views(self.cache, 2026, 14).status, "ready")
+            self.now[0] += MAX_AGE
+            self.status.oldest_at = self.now[0]
+            for kind in WARM_VIEWS:
+                if kind != "ngs":
+                    self.cache.refresh(*loader(kind, 2026, 14))
+            self.assertEqual(warm_views(self.cache, 2026, 14).status, "warming")
+
+            def unavailable():
+                raise RuntimeError("NGS provider unavailable")
+
+            self.cache._refresh_job("ngs/2026/14", unavailable)
+            state = warm_views(self.cache, 2026, 14)
+            self.assertEqual(state.status, "error")
+            self.assertEqual(state.failed, ("ngs",))
+            self.assertIsNone(self.cache.request("ngs/2026/14", dict)[0])
+            self.cache.refresh(*loader("ngs", 2026, 14))
+            self.assertEqual(warm_views(self.cache, 2026, 14).status, "ready")
+
 
 
 if __name__ == "__main__":
