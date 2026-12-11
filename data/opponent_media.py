@@ -38,16 +38,6 @@ class OpponentMedia:
     path: Path | None
     status: str
 
-    @property
-    def opponent_name(self) -> str | None:
-        return team_name(self.opponent) if self.opponent else None
-
-    @property
-    def caption(self) -> str:
-        if self.opponent is None:
-            return self.status
-        return f"49ers opponent: {self.opponent_name} ({self.opponent}) — {self.status}"
-
 
 def _rows(games: Any) -> list[Mapping[str, Any]]:
     """Convert common dataframe/iterable schedule inputs to row mappings."""
@@ -214,17 +204,12 @@ def render_opponent_media(
     *,
     manifest_path: Path = MANIFEST_PATH,
 ) -> OpponentMedia:
-    """Render one muted looping local video for the current 49ers opponent.
-
-    Streamlit's video controls are enabled by default; its supported API has no
-    ``controls`` keyword, so only ``autoplay``, ``loop`` and ``muted`` are set.
-    """
+    """Render optional, silent decoration in the board's responsive side margin."""
     selection = resolve_opponent_media(games, season, week, manifest_path=manifest_path)
-    if st is None:  # pragma: no cover - only relevant outside Streamlit
+    if st is None or selection.path is None:
         return selection
-    st.caption(selection.caption)
-    if selection.path is not None:
-        mime = mimetypes.types_map.get(selection.path.suffix.lower(), "video/mp4")
+    mime = mimetypes.types_map.get(selection.path.suffix.lower(), "video/mp4")
+    with st.container(key="opponent_border", gap=None):
         st.video(
             selection.path,
             format=mime,

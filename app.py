@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import html
-from datetime import datetime, timezone
 from math import nan
 from pathlib import Path
-import time
 from typing import NamedTuple
 from urllib.parse import urlencode
 
@@ -35,6 +33,20 @@ st.markdown(
     <style>
       [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] { display: none; }
       .block-container { padding-top: 1.4rem; padding-bottom: 3rem; max-width: 1500px; }
+      /* Decoration uses only the spare viewport margin, never the board's width. */
+      .st-key-opponent_border { display: none; position: fixed; }
+      @media (min-width: 1820px) {
+        .st-key-opponent_border {
+          display: flex; left: 16px; top: 180px;
+          width: min(220px, calc((100vw - 1500px) / 2 - 32px));
+          max-height: calc(100dvh - 220px);
+          pointer-events: none;
+        }
+        .st-key-opponent_border video {
+          width: 100%; max-height: calc(100dvh - 220px); object-fit: contain;
+        }
+        .st-key-opponent_border video::-webkit-media-controls { display: none !important; }
+      }
 
       .masthead { display: flex; align-items: baseline; gap: 0.6rem; }
       .masthead h1 {
@@ -306,18 +318,6 @@ def _snapshot(kind: str, season: int, week: int = 0, *, show_status: bool = True
             st.info(f"Preparing {kind} data in the background. This page updates automatically.")
         st.stop()
     if show_status:
-        stamp = datetime.fromtimestamp(snapshot.oldest_at, timezone.utc).strftime("%H:%M UTC")
-        age = max(0, int(time.time() - snapshot.oldest_at))
-        if age < 60:
-            age_label = "under 1 minute old"
-        elif age < 3600:
-            age_label = f"{age // 60} minutes old"
-        else:
-            age_label = f"{age // 3600} hours old"
-        st.caption(
-            f"{kind.capitalize()} snapshot · oldest source {stamp} ({age_label}) · "
-            "refreshes in background · maximum age 1 hour"
-        )
         for warning in snapshot.warnings:
             st.warning(warning)
         if error:
@@ -1903,8 +1903,6 @@ def main() -> None:
         _set_view(season, week, theme=theme)
         st.rerun(scope="app")
 
-    render_opponent_media(schedule_rows, season, week)
-
     try:
         cards = _cards(season, week)
     except Exception as exc:
@@ -1917,6 +1915,7 @@ def main() -> None:
         _render_game(selected, season, week)
     else:
         _render_hub(cards, season, week)
+    render_opponent_media(schedule_rows, season, week)
 
 
 if __name__ == "__main__":

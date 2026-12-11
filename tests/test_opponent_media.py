@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 import importlib.util
 from pathlib import Path
 import subprocess
@@ -107,9 +108,14 @@ class OpponentResolverTests(unittest.TestCase):
             def __init__(self):
                 self.captions = []
                 self.videos = []
+                self.containers = []
 
             def caption(self, value):
                 self.captions.append(value)
+
+            def container(self, **kwargs):
+                self.containers.append(kwargs)
+                return nullcontext()
 
             def video(self, *args, **kwargs):
                 self.videos.append((args, kwargs))
@@ -129,6 +135,14 @@ class OpponentResolverTests(unittest.TestCase):
                 bye = render_opponent_media([], 2026, 3, manifest_path=manifest)
                 self.assertIsNone(bye.path)
                 self.assertEqual(len(fake.videos), 1)
+                self.assertEqual(fake.captions, [])
+                self.assertEqual(len(fake.containers), 1)
+                for filename in ("", "missing.mp4", "unsupported.gif"):
+                    manifest.write_text(f'[opponents]\nLA = "{filename}"\n', encoding="utf-8")
+                    self.assertIsNone(render_opponent_media(_ROWS, 2026, 3, manifest_path=manifest).path)
+                self.assertEqual(len(fake.containers), 1)
+                self.assertEqual(len(fake.videos), 1)
+                self.assertEqual(fake.captions, [])
 
 
 class ConverterArgumentTests(unittest.TestCase):

@@ -83,7 +83,7 @@ The editable manifest is `assets/opponent-media.toml`. It lists the 49ers' 31 no
 SEA = "my-seahawks.mp4"
 ```
 
-The 49ers are always the favorite-team anchor; home versus away does not change the assigned media. The default is the opponent for the current regular-season week. A manually selected season/week follows the view. On a bye, or when an entry is blank, missing, invalid, or unset, the caption explains the status; no stock clip is substituted. Manifest changes are picked up by the UI fragment reload (about 15 seconds); restarting the server is not required.
+The 49ers are always the favorite-team anchor; home versus away does not change the assigned media. The default is the opponent for the current regular-season week. A manually selected season/week follows the view. Media is optional decoration in the empty left viewport margin, outside the data layout. It is hidden below 1820px viewport width so it never narrows the board, and fits within the available side margin on wider screens. A bye or absent, missing, or invalid media produces no caption, placeholder, or reserved space. Manifest changes are picked up by the UI fragment reload (about 15 seconds); restarting the server is not required.
 
 Convert photos, GIFs, or videos offline with the bundled CLI. It requires the already-installed `ffmpeg` and `ffprobe`, strips audio, and defaults to a short 720px, 8-second output no larger than 8 MiB. MP4 output uses faststart; MP4 and WebM are supported:
 

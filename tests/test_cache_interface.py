@@ -66,7 +66,7 @@ class CacheInterfaceTests(unittest.TestCase):
         self.assertEqual(set(self.cache._entries), {view_loader("schedule", 2026)[0],
                                                    view_loader("board", 2026, 9)[0]})
         self.assertIn("SEA", str(app.dataframe[0].value))
-        self.assertTrue(any("oldest source" in item.value for item in app.caption))
+        self.assertFalse(any("oldest source" in item.value or "49ers opponent:" in item.value for item in app.caption))
 
     def test_selected_reference_tab_loads_only_after_navigation(self):
         self.snapshot("schedule", [_GAME])
