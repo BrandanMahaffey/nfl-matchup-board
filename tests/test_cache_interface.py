@@ -30,6 +30,7 @@ _TEAM = {
 class CacheInterfaceTests(unittest.TestCase):
     def setUp(self):
         import app
+        import data.adj_epa_viz  # Load chart dependencies outside AppTest's run timeout.
         self.directory = tempfile.TemporaryDirectory()
         self.cache = SnapshotCache(Path(self.directory.name), start_worker=False)
         self.patch = patch.object(app, "snapshot_cache", return_value=self.cache)
@@ -130,6 +131,53 @@ class CacheInterfaceTests(unittest.TestCase):
         self.assertEqual(app.query_params["week"], ["9"])
         self.assertEqual(app.query_params["game"], [_GAME["game_id"]])
         self.assertTrue(any("SEA" in item.value and "SF" in item.value for item in app.markdown))
+
+    def test_decoration_is_only_on_matchups_and_returns_after_other_views(self):
+        self.snapshot("schedule", [_GAME])
+        self.snapshot("board", {"cards": [_GAME], "adj_epa": []})
+        self.snapshot("teams", {"rows": [{**_TEAM, "Net EPA/g": 0.6}], "coverage": [1, 8]})
+        self.snapshot("nflverse", [])
+        self.snapshot("ngs", {})
+        self.snapshot("bracket", {
+            "season": 2026,
+            "conferences": {
+                name: [
+                    {"seed": seed, "team": team, "wins": 12 - seed, "losses": seed, "ties": 0}
+                    for seed, team in enumerate(teams, 1)
+                ]
+                for name, teams in (
+                    ("NFC", ["SF", "CHI", "NYG", "CAR", "DET", "MIN", "GB"]),
+                    ("AFC", ["BUF", "DEN", "JAX", "PIT", "KC", "CIN", "NE"]),
+                )
+            },
+        })
+        preview = Path(__file__).parents[1] / "assets" / "nfl-board.png"
+        script = (
+            "from pathlib import Path\nfrom app import main\n"
+            f"main(media_preview=(Path({str(preview)!r}).read_bytes(), 'image/png'))\n"
+        )
+        app = AppTest.from_string(script)
+        app.query_params.update({"season": "2026", "week": "9"})
+
+        def assert_decoration(expected):
+            app.run()
+            self.assertFalse(app.exception)
+            self.assertFalse(any("Preparing " in item.value for item in app.info))
+            shown = any('<img src="data:image/png;base64,' in item.proto.body for item in app.get("html"))
+            self.assertEqual(shown, expected)
+
+        assert_decoration(True)
+        for label in [tab.label for tab in app.tabs][1:]:
+            with self.subTest(tab=label):
+                app.session_state["hub_tabs"] = label
+                assert_decoration(False)
+                app.session_state["hub_tabs"] = "Matchups"
+                assert_decoration(True)
+        app.query_params["game"] = _GAME["game_id"]
+        assert_decoration(False)
+        app.query_params.pop("game")
+        assert_decoration(True)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1880,10 +1880,11 @@ def main(*, media_preview: tuple[bytes, str] | None = None) -> None:
         _render_game(selected, season, week)
     else:
         _render_hub(cards, season, week)
-    if media_preview is None:
-        render_opponent_media(schedule_rows, season, week)
-    else:
-        render_border_media(*media_preview)
+        if st.session_state.get("hub_tabs") == "Matchups":
+            if media_preview is None:
+                render_opponent_media(schedule_rows, season, week)
+            else:
+                render_border_media(*media_preview)
 
 
 if __name__ == "__main__":
