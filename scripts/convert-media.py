@@ -242,6 +242,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
+    args = parser.parse_args(argv)
     if shutil.which("ffmpeg") is None:
         print("ffmpeg is required but was not found on PATH", file=sys.stderr)
         return 2

@@ -1,0 +1,58 @@
+name: Convert opponent GIFs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'assets/opponents/**'
+      - 'scripts/convert-media.py'
+      - 'scripts/convert-opponent-gifs.py'
+      - '.github/workflows/convert-opponent-gifs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out latest main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Install FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+      - name: Convert GIF uploads
+        id: media
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = push ]; then
+            python scripts/convert-opponent-gifs.py --changed-from "$BEFORE"
+          else
+            python scripts/convert-opponent-gifs.py
+          fi
+      - name: Publish converted media
+        if: steps.media.outputs.converted == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- assets/opponents assets/opponent-media.toml
+          if git diff --cached --quiet; then
+            echo 'Converted media is already up to date.'
+            exit 0
+          fi
+          git commit -m 'Convert opponent GIF uploads to MP4'
+          # Replay only the generated changes if another upload arrived meanwhile.
+          # A same-file conflict fails rather than overwriting newer media.
+          git pull --rebase origin main
+          git push origin HEAD:main

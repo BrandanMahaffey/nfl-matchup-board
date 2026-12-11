@@ -62,7 +62,19 @@ The local working copy at `D:/NFL-Matchup-Board` is not the deployed app. Own me
 
 ### Preview before upload
 
-Use the board's **Preview your media** link, or open `http://localhost:8501/?preview=media`, to preview local media before uploading it to GitHub. This is a local preview only; it does not manage private media or publish anything. Actual publishing still uses the existing `assets/opponent-media.toml` manifest and converted `.mp4`/`.webm` files. Automatic filename flow is not implemented.
+Preview is a repository tool, not a public website feature. In your local checkout, double-click `scripts/media-preview.html` to open it in your browser. Without a checkout, [download that HTML file from GitHub](https://github.com/BrandanMahaffey/nfl-matchup-board/blob/main/scripts/media-preview.html) using **Download raw file**, then open the downloaded file. Choose an opponent and a local file; nothing is uploaded or published. The preview shows the original, not the converted output. The public board has no preview button or preview route.
+
+### Automatic GIF uploads
+
+1. Preview your GIF, then rename it to the opponent's abbreviation: **SEA.gif**, **DAL.gif**, **LA.gif** (Rams), etc. The abbreviations are listed in `assets/opponent-media.toml`. Lowercase names and `.GIF` also work; keep only one GIF per opponent.
+2. Open [the upload folder on GitHub](https://github.com/BrandanMahaffey/nfl-matchup-board/tree/main/assets/opponents), choose **Add file → Upload files**, upload your GIF, and commit it to **main**.
+3. Open **Actions → Convert opponent GIFs** to see progress. GitHub creates `assets/opponents/SEA.mp4` and assigns it to Seattle automatically. The deployed board uses that MP4 when the selected week's 49ers opponent is Seattle.
+
+Conversion runs on GitHub; your computer can be off. Output is silent, at most 720px wide and 8 seconds long, and capped at 8 MiB. The original GIF stays in the repository but is not sent to board visitors. Inputs must be no larger than 25 MiB. Transparent GIFs become opaque MP4s.
+
+To replace an opponent's animation, upload a replacement with the same name. Its generated `TEAM.mp4` will be overwritten after successful conversion. Other opponents' manual assignments are preserved. Invalid names or failed conversions produce a red Action run and do not publish a replacement. Fix the file and upload again, or use **Actions → Convert opponent GIFs → Run workflow** to convert all existing GIFs. If simultaneous uploads cause a Git conflict, rerun the workflow after uploads finish; it never force-pushes. Removing a GIF does not remove its published MP4; clear the opponent's manifest entry to stop displaying it.
+
+### Manual MP4 / WebM uploads
 
 The editable manifest is `assets/opponent-media.toml`. It lists the 49ers' 31 non-San Francisco opponents; blank entries mean no media. Create `assets/opponents` if needed, copy your short `.mp4` or `.webm` file there, then edit the manifest, for example:
 

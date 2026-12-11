@@ -1835,19 +1835,6 @@ def _render_hub(cards: list[dict], season: int, week: int) -> None:
                 render()
 
 
-def _render_preview_route() -> bool:
-    """Render the local-media preview route without entering the board fragment."""
-    if st.query_params.get("preview") != "media":
-        return False
-    from data.media_preview import render_media_preview
-
-    st.title("Media preview")
-    st.link_button("← Back to board", "?")
-    render_media_preview()
-    return True
-
-
-
 def _render_game(c: dict, season: int, week: int) -> None:
     back_col, tab_col = st.container(key="game_navigation").columns([1.1, 5], vertical_alignment="center")
     if back_col.button("← Back to board", width="stretch"):
@@ -1899,7 +1886,6 @@ def main() -> None:
         theme = THEME_IDS[theme_label]
     with season_col:
         season = st.selectbox("Season", seasons, index=seasons.index(qp_season))
-    st.link_button("Preview your media", "?preview=media")
     schedule_rows = _snapshot("schedule", season)
     schedule = pl.DataFrame(schedule_rows)
     weeks = sorted({int(row["week"]) for row in schedule_rows if row.get("game_type") == "REG"}) or [1]
@@ -1934,5 +1920,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    if not _render_preview_route():
-        main()
+    main()

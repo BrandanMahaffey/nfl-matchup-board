@@ -10,33 +10,31 @@ from streamlit.testing.v1 import AppTest
 APP_PATH = Path(__file__).parents[1] / "app.py"
 
 
-class MediaPreviewRouteTests(unittest.TestCase):
-    def test_preview_route_bypasses_board_provider_work(self):
-        script = (
-            "import runpy\n"
-            f"runpy.run_path({str(APP_PATH)!r}, run_name='__main__')\n"
-        )
-        with patch("data.board_cache.snapshot_cache", side_effect=AssertionError("board provider called")):
-            app = AppTest.from_string(script)
-            app.query_params["preview"] = "media"
-            app = app.run()
+class MediaPreviewIsolationTests(unittest.TestCase):
+    def setUp(self):
+        # Match the interface tests: load application dependencies outside AppTest's run timeout.
+        import app
 
-        self.assertFalse(app.exception)
-        self.assertEqual(app.title[0].value, "Media preview")
-        self.assertTrue(any(button.proto.label == "← Back to board" for button in app.get("link_button")))
-
-    def test_cold_ordinary_board_does_not_render_preview_frame(self):
-        import app as board
-
+    def test_board_has_no_public_preview_even_with_old_link(self):
         class ColdCache:
             def request(self, *_args):
                 return None, "provider unavailable"
 
-        with patch.object(board, "snapshot_cache", return_value=ColdCache()):
-            app = AppTest.from_string("from app import main\nmain()\n").run()
-
-        self.assertFalse(app.exception)
-        self.assertEqual(len(app.get("iframe")), 0)
+        script = (
+            "import runpy\n"
+            f"runpy.run_path({str(APP_PATH)!r}, run_name='__main__')\n"
+        )
+        for legacy_url in (False, True):
+            with self.subTest(legacy_url=legacy_url):
+                with patch("data.board_cache.snapshot_cache", return_value=ColdCache()):
+                    app = AppTest.from_string(script)
+                    if legacy_url:
+                        app.query_params["preview"] = "media"
+                    app = app.run()
+                self.assertFalse(app.exception)
+                self.assertTrue(any("NFL Matchup Board" in item.value for item in app.markdown))
+                self.assertEqual(len(app.get("iframe")), 0)
+                self.assertFalse(any("Preview your media" == button.proto.label for button in app.get("link_button")))
 
 
 if __name__ == "__main__":
