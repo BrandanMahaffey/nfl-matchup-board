@@ -12,6 +12,7 @@ import polars as pl
 import streamlit as st
 
 from data.board_cache import snapshot_cache, view_loader
+from data.board_view import BoardRow, render_board
 from data.matchups import format_spread
 from data.opponent_media import render_border_media, render_opponent_media
 from data.theme import THEME_IDS, apply as apply_theme, from_query as theme_from_query
@@ -136,12 +137,9 @@ st.markdown(
       .game-card dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
       .game-card .conditions { font-size: 0.85rem; overflow-wrap: anywhere; }
       .game-card > a {
-        display: flex; align-items: center; justify-content: center; min-height: 44px;
-        border: 1px solid var(--board-accent); border-radius: 0.4rem;
-        color: var(--board-text); text-decoration: none; font-weight: 650;
+        display: block; margin-top: 0.75rem; color: var(--board-muted);
+        text-decoration: none; font-size: 0.8rem; cursor: inherit;
       }
-      .game-card > a:hover { background: var(--board-chip); }
-      .game-card > a:focus-visible { outline: 3px solid var(--board-accent); outline-offset: 3px; }
       /* Detail and reference surfaces share the board's existing palette and spacing. */
       .mobile-injury-cards { display: none; }
       [class*="st-key-reference_"], .st-key-game_injury_table, .st-key-game_glossary {
@@ -234,7 +232,6 @@ st.markdown(
         .st-key-site_header [data-testid="stColumn"] { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
         .st-key-site_header [data-testid="stColumn"]:first-child { flex: 1 1 100% !important; }
         .st-key-site_header [role="combobox"] { min-height: 44px; }
-        .st-key-board_table { display: none; }
         [role="tablist"] { flex-wrap: wrap; gap: 0.25rem; height: auto; }
         [role="tab"] { min-height: 44px; padding: 0.4rem 0.65rem; }
         [role="tab"][aria-selected="true"] {
@@ -431,16 +428,20 @@ def _board_summary(cards: list[dict]) -> str:
     ) + "</div>"
 
 
+def _game_href(c: dict, season: int, week: int) -> str:
+    params = {"season": season, "week": week, "game": c["game_id"]}
+    theme = theme_from_query()
+    if theme != "default":
+        params["theme"] = theme
+    return "?" + urlencode(params)
+
+
 def _mobile_board(cards: list[dict], season: int, week: int, adj_net: dict[str, float]) -> str:
-    """Semantic phone cards using the same values and deep links as the grid."""
+    """Semantic phone cards with the same values and links as the desktop table."""
     rendered = []
     for c in cards:
         away, home = c["away_team"], c["home_team"]
-        params = {"season": season, "week": week, "game": c["game_id"]}
-        theme = theme_from_query()
-        if theme != "default":
-            params["theme"] = theme
-        href = html.escape("?" + urlencode(params), quote=True)
+        href = html.escape(_game_href(c, season, week), quote=True)
         matchup = html.escape(f"{away} at {home}")
         fields = [
             ("Spread", format_spread(c.get("spread_line"), home, away)),
@@ -459,7 +460,7 @@ def _mobile_board(cards: list[dict], season: int, week: int, adj_net: dict[str, 
             f'<p class="kickoff">{html.escape(_kickoff_label(c))} PT</p>'
             f"<h3>{matchup}</h3><dl>{stats}</dl>"
             f'<p class="conditions">Conditions: {html.escape(_conditions_text(c))}</p>'
-            f'<a href="{href}" target="_self" aria-label="View {matchup} breakdown">View breakdown →</a>'
+            f'<a href="{href}" target="_self" draggable="false" aria-label="View {matchup} breakdown">View breakdown →</a>'
             "</article>"
         )
     return '<div class="mobile-board">' + "".join(rendered) + "</div>"
@@ -467,60 +468,15 @@ def _mobile_board(cards: list[dict], season: int, week: int, adj_net: dict[str, 
 
 def _render_board(cards: list[dict], season: int, week: int) -> None:
     show_score = any(c.get("home_score") is not None and c.get("away_score") is not None for c in cards)
-    config = {
-        "Kickoff": st.column_config.TextColumn("Kickoff", help="Kickoff in Pacific time", width=110),
-        "Matchup": st.column_config.TextColumn("Matchup", help="Away team at home team", width=120),
-        "Score": st.column_config.TextColumn("Score", help="Final score, away-home", width=80),
-        "Spread": st.column_config.TextColumn("Spread", help="Market spread. The favorite carries the negative number.", width=100),
-        "Home win%": st.column_config.ProgressColumn(
-            "Home win%",
-            help="Win probability for the home team (second team listed) from nfelo, or the moneyline when nfelo has no line.",
-            format="%.0f%%",
-            min_value=0,
-            max_value=100,
-            width=150,
-        ),
-        "Total": st.column_config.NumberColumn("Total", help="Market over/under for combined points", format="%.1f", width=75),
-        "Conditions": st.column_config.TextColumn("Conditions", help="Kickoff forecast for outdoor stadiums (Open-Meteo)", width=160),
-        "Away Adj Net": st.column_config.NumberColumn(
-            "Away Adj Net",
-            help="Opponent-adjusted net EPA/g for the away team (Adj Off minus Adj Def). Higher is better.",
-            format="%+.1f",
-            width=110,
-        ),
-        "Home Adj Net": st.column_config.NumberColumn(
-            "Home Adj Net",
-            help="Opponent-adjusted net EPA/g for the home team (Adj Off minus Adj Def). Higher is better.",
-            format="%+.1f",
-            width=110,
-        ),
-    }
-
-    nonce = st.session_state.get("board_nonce", 0)
     adj_net = {r["team"]: r.get("adj_net_epa_pg") for r in _adj_epa(season, week)}
-    st.markdown(_mobile_board(cards, season, week, adj_net), unsafe_allow_html=True)
-    with st.container(key="board_table"):
-        st.caption(
-            "Tick the box beside a game to open its full breakdown. "
-            "Click a column header to sort, and hover a header to see what the number means."
+    rows = [
+        BoardRow(
+            values, _game_href(c, season, week),
+            f'{c.get("gameday") or ""}T{c.get("gametime") or ""}',
         )
-        event = st.dataframe(
-            _board_rows(cards, show_score, adj_net),
-            hide_index=True,
-            width="stretch",
-            height=_grid_height(len(cards)),
-            column_config=config,
-            key=f"board_{season}_{week}_{nonce}",
-            on_select="rerun",
-            selection_mode="single-row",
-        )
-
-    picked = list(event.selection.rows) if event and event.selection else []
-    if picked:
-        game_id = cards[picked[0]].get("game_id")
-        if game_id:
-            _set_view(season, week, game_id)
-            st.rerun(scope="app")
+        for c, values in zip(cards, _board_rows(cards, show_score, adj_net))
+    ]
+    render_board(rows, _mobile_board(cards, season, week, adj_net), f"{season}/{week}")
 
 
 # --------------------------------------------------------------------------- comparison bars
@@ -1808,7 +1764,6 @@ def _set_view(season: int, week: int, game: str | None = None, view: str | None 
 
 
 def _back_to_board(season: int, week: int) -> None:
-    st.session_state["board_nonce"] = st.session_state.get("board_nonce", 0) + 1
     st.session_state["hub_tabs"] = "Matchups"
     _set_view(season, week)
     st.rerun(scope="app")

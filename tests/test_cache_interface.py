@@ -62,10 +62,11 @@ class CacheInterfaceTests(unittest.TestCase):
         app = self.run_app()
         self.assertFalse(app.exception)
         self.assertEqual([tab.label for tab in app.tabs][-2:], ["Injury report", "The Bracket"])
-        self.assertEqual(len(app.dataframe), 1)
         self.assertEqual(set(self.cache._entries), {view_loader("schedule", 2026)[0],
                                                    view_loader("board", 2026, 9)[0]})
-        self.assertIn("SEA", str(app.dataframe[0].value))
+        board = next(item.proto.body for item in app.get("html") if 'class="matchup-board"' in item.proto.body)
+        self.assertIn("SEA @ SF", board)
+        self.assertIn("game=2026_09_SEA_SF", board)
         self.assertFalse(any("oldest source" in item.value or "49ers opponent:" in item.value for item in app.caption))
 
     def test_selected_reference_tab_loads_only_after_navigation(self):
@@ -116,7 +117,7 @@ class CacheInterfaceTests(unittest.TestCase):
         app = self.run_app()
         self.assertFalse(app.exception)
         self.assertIn("Preparing board data", app.info[-1].value)
-        self.assertEqual(len(app.dataframe), 0)
+        self.assertFalse(any('class="matchup-board"' in item.proto.body for item in app.get("html")))
 
     def test_manual_query_params_select_season_week_and_game(self):
         self.snapshot("schedule", [_GAME])
