@@ -99,6 +99,11 @@ class BracketViewTest(unittest.TestCase):
             self.assertNotIn(removed, text)
         self.assertIn("FIRST-ROUND BYE", text)
         self.assertIn("SUPER BOWL", text)
+        labels = [part.strip() for part in parsed.visible_text]
+        for conference in ("NFC", "AFC"):
+            self.assertEqual(labels.count(conference), 1)
+        self.assertNotIn("N", labels)
+        self.assertNotIn("A", labels)
 
     def test_untrusted_team_text_cannot_create_elements_or_attributes(self):
         payload = standings()

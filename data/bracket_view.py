@@ -85,10 +85,8 @@ _ART = """
     <rect x="560" y="306" width="200" height="64" rx="10"/><rect x="560" y="394" width="200" height="64" rx="10"/>
   </g>
   <g font-family="Impact, Arial Narrow, sans-serif" text-anchor="middle" font-weight="900" filter="url(#br-shadow)">
-    <text x="85" y="92" font-size="90" fill="#1568ae" stroke="#e8f4ff" stroke-width="2" paint-order="stroke">N</text>
-    <text x="85" y="124" font-size="29" font-style="italic" fill="url(#br-steel)">NFC</text>
-    <text x="1235" y="92" font-size="90" fill="#ce2c25" stroke="#fff0ee" stroke-width="2" paint-order="stroke">A</text>
-    <text x="1235" y="124" font-size="29" font-style="italic" fill="url(#br-steel)">AFC</text>
+    <text x="85" y="92" font-size="56" fill="#1568ae" stroke="#e8f4ff" stroke-width="2" paint-order="stroke">NFC</text>
+    <text x="1235" y="92" font-size="56" fill="#ce2c25" stroke="#fff0ee" stroke-width="2" paint-order="stroke">AFC</text>
     <text x="660" y="276" font-size="35" fill="url(#br-steel)" letter-spacing="1">SUPER BOWL</text>
   </g>
   <path d="M0 636H290L309 625H1011L1030 636H1320" fill="none" stroke="#483519" stroke-width="9"/>
