@@ -3,99 +3,121 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Original media preview</title>
+  <title>Site-context media preview</title>
   <style>
-    :root {
-      color-scheme: dark;
-      --board-bg: #0b1016;
-      --board-panel: #121820;
-      --board-chip: #141b23;
-      --board-border: #2a3541;
-      --board-text: #e6edf3;
-      --board-muted: #9aa8b6;
-      --board-accent: #d8a94b;
-      --board-danger: #f58f8f;
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; min-width: 0; background: var(--board-bg); }
-    body { color: var(--board-text); overflow-x: hidden; }
-    button, input, select { font: inherit; }
-    button, select, .file-label { min-height: 2.75rem; }
-    button, select {
-      color: var(--board-text); background: var(--board-chip); border: 1px solid var(--board-border);
-      border-radius: 0.45rem; padding: 0.5rem 0.75rem;
-    }
-    button { cursor: pointer; }
-    button:hover, button.active, select:focus-visible, button:focus-visible, .file-label:focus-within {
-      border-color: var(--board-accent);
-    }
-    button.active { color: var(--board-bg); background: var(--board-accent); }
-    .preview-shell {
-      width: 100%; max-width: 100%; margin: 0 auto; padding: 0.9rem;
-      background: var(--board-bg); overflow-wrap: anywhere;
-    }
-    .preview-shell.phone-mode { width: min(390px, 100%); }
-    .heading { margin: 0; font-size: 1.05rem; line-height: 1.25; }
-    .subheading { margin: 0.25rem 0 0; color: var(--board-muted); font-size: 0.82rem; line-height: 1.4; }
-    .matchup {
-      display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
-      gap: 0.7rem; margin-top: 0.9rem; padding: 0.7rem;
-      border: 1px solid var(--board-border); border-radius: 0.65rem; background: var(--board-panel);
-    }
-    .team { min-width: 0; display: flex; align-items: center; gap: 0.55rem; }
-    .team.anchor { justify-content: flex-end; text-align: right; }
-    .team-mark {
-      display: grid; place-items: center; flex: 0 0 auto; width: 2.4rem; height: 2.4rem;
-      border-radius: 50%; color: #fff; background: #aa0000; border: 2px solid #b3995d;
-      font-size: 0.75rem; font-weight: 800; letter-spacing: 0.03em;
-    }
-    .opponent-mark { color: #111820; background: #d8a94b; border-color: #f2d187; }
-    .team-copy { min-width: 0; }
-    .team-label { display: block; color: var(--board-muted); font-size: 0.72rem; letter-spacing: 0.07em; text-transform: uppercase; }
-    .team-name { display: block; font-weight: 700; line-height: 1.25; }
-    .versus { color: var(--board-muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.12em; }
-    #opponent-select { width: 100%; max-width: 15rem; margin-top: 0.3rem; }
-    .context { margin: 0.65rem 0 0; color: var(--board-muted); font-size: 0.8rem; line-height: 1.45; }
-    .controls {
-      display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; margin-top: 0.9rem;
-      padding: 0.7rem; border: 1px solid var(--board-border); border-radius: 0.65rem; background: var(--board-panel);
-    }
-    .file-label {
-      display: inline-flex; align-items: center; justify-content: center; padding: 0.5rem 0.75rem;
-      border: 1px solid var(--board-border); border-radius: 0.45rem; background: var(--board-chip);
-      color: var(--board-text); cursor: pointer; font-weight: 650;
-    }
-    #media-file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-    .layout-toggle { display: inline-flex; flex-wrap: wrap; gap: 0.4rem; margin-left: auto; }
-    .status { min-height: 1.35rem; margin: 0.7rem 0 0; color: var(--board-muted); font-size: 0.82rem; line-height: 1.4; }
-    .status.error { color: var(--board-danger); }
-    .media-frame {
-      width: 100%; max-width: 100%; margin: 0.75rem 0 0; padding: 0.6rem;
-      border: 1px solid var(--board-border); border-radius: 0.65rem; background: #070b10;
-    }
-    .media-frame img, .media-frame video {
-      display: block; width: 100%; max-width: 100%; max-height: 60vh; object-fit: contain; background: #070b10;
-    }
-    .media-caption { margin-top: 0.6rem; color: var(--board-muted); font-size: 0.76rem; line-height: 1.4; }
-    .file-name { margin: 0.45rem 0 0; color: var(--board-muted); font-size: 0.76rem; overflow-wrap: anywhere; }
-    [hidden] { display: none !important; }
-    @media (max-width: 520px) {
-      .preview-shell { padding: 0.65rem; }
-      .matchup { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.4rem; padding: 0.55rem; }
-      .team { gap: 0.35rem; }
-      .team-mark { width: 2rem; height: 2rem; font-size: 0.65rem; }
-      .team-name { font-size: 0.85rem; }
-      .layout-toggle { margin-left: 0; width: 100%; }
-      .layout-toggle button { flex: 1 1 8rem; }
-    }
-  </style>
+:root {
+  color-scheme: dark;
+  --board-bg: #0b1016;
+  --board-panel: #121820;
+  --board-chip: #141b23;
+  --board-border: #2a3541;
+  --board-text: #e6edf3;
+  --board-muted: #9aa8b6;
+  --board-accent: #d8a94b;
+  --board-danger: #f58f8f;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-width: 0; background: var(--board-bg); }
+body { color: var(--board-text); overflow-x: hidden; }
+button, input, select { font: inherit; }
+button, select, .file-label { min-height: 2.75rem; }
+button, select {
+  color: var(--board-text); background: var(--board-chip); border: 1px solid var(--board-border);
+  border-radius: 0.45rem; padding: 0.5rem 0.75rem;
+}
+button { cursor: pointer; }
+button:hover, button.active, select:focus-visible, button:focus-visible, .file-label:focus-within {
+  border-color: var(--board-accent);
+}
+button.active { color: var(--board-bg); background: var(--board-accent); }
+.preview-shell {
+  width: 100%; max-width: 100%; margin: 0 auto; padding: 0.9rem;
+  background: var(--board-bg); overflow-wrap: anywhere;
+}
+.preview-shell.phone-mode { width: min(390px, 100%); }
+.heading { margin: 0; font-size: 1.05rem; line-height: 1.25; }
+.subheading { margin: 0.25rem 0 0; color: var(--board-muted); font-size: 0.82rem; line-height: 1.4; }
+.matchup {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
+  gap: 0.7rem; margin-top: 0.9rem; padding: 0.7rem;
+  border: 1px solid var(--board-border); border-radius: 0.65rem; background: var(--board-panel);
+}
+.team { min-width: 0; display: flex; align-items: center; gap: 0.55rem; }
+.team.anchor { justify-content: flex-end; text-align: right; }
+.team-mark {
+  display: grid; place-items: center; flex: 0 0 auto; width: 2.4rem; height: 2.4rem;
+  border-radius: 50%; color: #fff; background: #aa0000; border: 2px solid #b3995d;
+  font-size: 0.75rem; font-weight: 800; letter-spacing: 0.03em;
+}
+.opponent-mark { color: #111820; background: #d8a94b; border-color: #f2d187; }
+.team-copy { min-width: 0; }
+.team-label { display: block; color: var(--board-muted); font-size: 0.72rem; letter-spacing: 0.07em; text-transform: uppercase; }
+.team-name { display: block; font-weight: 700; line-height: 1.25; }
+.versus { color: var(--board-muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.12em; }
+#opponent-select { width: 100%; max-width: 15rem; margin-top: 0.3rem; }
+.context { margin: 0.65rem 0 0; color: var(--board-muted); font-size: 0.8rem; line-height: 1.45; }
+.controls {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; margin-top: 0.9rem;
+  padding: 0.7rem; border: 1px solid var(--board-border); border-radius: 0.65rem; background: var(--board-panel);
+}
+.file-label {
+  display: inline-flex; align-items: center; justify-content: center; padding: 0.5rem 0.75rem;
+  border: 1px solid var(--board-border); border-radius: 0.45rem; background: var(--board-chip);
+  color: var(--board-text); cursor: pointer; font-weight: 650;
+}
+#media-file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.layout-toggle { display: inline-flex; flex-wrap: wrap; gap: 0.4rem; margin-left: auto; }
+.status { min-height: 1.35rem; margin: 0.7rem 0 0; color: var(--board-muted); font-size: 0.82rem; line-height: 1.4; }
+.status.error { color: var(--board-danger); }
+.site-preview { position: relative; min-height: 720px; margin-top: 0.9rem; }
+.board-surface {
+  width: min(1500px, 100%); margin: 0 auto; padding: 1rem;
+  border: 1px solid var(--board-border); border-radius: 0.7rem; background: #0d131a;
+}
+.board-heading { display: flex; align-items: baseline; gap: 0.65rem; }
+.board-heading strong { font-size: 1.05rem; }
+.board-heading span { color: var(--board-muted); font-size: 0.78rem; }
+.board-links { margin-top: 0.35rem; color: var(--board-muted); font-size: 0.73rem; }
+.board-tabs { display: flex; gap: 0.85rem; margin: 1rem 0 0.8rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--board-border); color: var(--board-muted); font-size: 0.78rem; }
+.board-tabs .selected { color: var(--board-text); border-bottom: 2px solid var(--board-accent); padding-bottom: 0.5rem; margin-bottom: -0.55rem; }
+.board-note { margin: 0 0 0.65rem; color: var(--board-muted); font-size: 0.72rem; }
+.board-table { width: 100%; border-collapse: collapse; font-size: 0.72rem; }
+.board-table th, .board-table td { padding: 0.45rem; border: 1px solid #202a34; text-align: left; }
+.board-table th { color: var(--board-muted); background: #121a22; font-weight: 600; }
+.board-table td { background: #0f161e; }
+.bar { display: inline-block; width: 4.5rem; height: 0.35rem; border-radius: 99px; background: linear-gradient(90deg, var(--board-accent) 65%, #1a222c 65%); vertical-align: middle; }
+.media-frame {
+  position: absolute; left: max(0px, calc(50% - 750px - 230px)); top: 0; width: min(210px, calc((100vw - 1500px) / 2 - 32px));
+  margin: 0; padding: 0.35rem; border: 1px solid var(--board-border); border-radius: 0.65rem; background: #070b10;
+}
+.media-frame img, .media-frame video {
+  display: block; width: 100%; max-width: 100%; max-height: calc(100dvh - 260px); object-fit: contain; background: #070b10;
+}
+.media-caption { margin-top: 0.45rem; color: var(--board-muted); font-size: 0.68rem; line-height: 1.35; }
+.file-name { margin: 0.35rem 0 0; color: var(--board-muted); font-size: 0.68rem; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+@media (max-width: 1819px) {
+  .media-frame { display: none !important; }
+  .site-preview { min-height: 0; }
+}
+@media (max-width: 520px) {
+  .preview-shell { padding: 0.65rem; }
+  .matchup { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.4rem; padding: 0.55rem; }
+  .team { gap: 0.35rem; }
+  .team-mark { width: 2rem; height: 2rem; font-size: 0.65rem; }
+  .team-name { font-size: 0.85rem; }
+  .layout-toggle { margin-left: 0; width: 100%; }
+  .layout-toggle button { flex: 1 1 8rem; }
+  .board-surface { padding: 0.65rem; overflow-x: auto; }
+  .board-table { min-width: 42rem; }
+}
 </head>
 <body>
   <main class="preview-shell" id="preview-shell">
     <header>
-      <h1 class="heading">Original file preview</h1>
-      <p class="subheading">A quick local preview before any separate publishing step.</p>
+      <h1 class="heading">Site-context media preview</h1>
+      <p class="subheading">See the media in the same side-margin treatment used by the board before publishing it.</p>
     </header>
 
     <section class="matchup" aria-label="Matchup context">
@@ -122,18 +144,43 @@
       <input id="media-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm">
       <button id="reset-button" type="button">Reset preview</button>
       <div class="layout-toggle" role="group" aria-label="Preview width">
-        <button id="full-width-button" type="button" class="active" aria-pressed="true">Full width</button>
+        <button id="full-width-button" type="button" class="active" aria-pressed="true">Desktop context</button>
         <button id="phone-width-button" type="button" aria-pressed="false">Phone 390px</button>
       </div>
     </section>
 
     <p class="status" id="status" role="status" aria-live="polite">Choose a PNG, JPEG, WebP, GIF, MP4, or WebM file to preview it here.</p>
-    <figure class="media-frame" id="media-frame" hidden>
-      <img id="image-preview" alt="" hidden>
-      <video id="video-preview" autoplay muted loop playsinline controls hidden></video>
-      <figcaption class="media-caption">This is the original file preview — not an optimized output and not published.</figcaption>
-      <p class="file-name" id="file-name"></p>
-    </figure>
+
+    <section class="site-preview" aria-label="Board preview">
+      <div class="board-surface">
+        <div class="board-heading">
+          <strong>NFL Matchup Board</strong>
+          <span>Sources: nflverse · Next Gen Stats · PFR</span>
+        </div>
+        <div class="board-links">Schedule snapshot · refreshes in background · maximum age 1 hour</div>
+        <div class="board-tabs">
+          <span class="selected">Matchups</span><span>Power ratings</span><span>Team stats</span>
+          <span>Adjusted EPA</span><span>nflverse</span><span>Next Gen</span><span>Injury report</span><span>The Bracket</span>
+        </div>
+        <p class="board-note">Tick the box beside a game to open its full breakdown. Click a column header to sort.</p>
+        <table class="board-table" aria-label="Board data preview">
+          <thead><tr><th>Kickoff</th><th>Matchup</th><th>Spread</th><th>Home win%</th><th>Total</th><th>Conditions</th><th>Away Adj Net</th><th>Home Adj Net</th></tr></thead>
+          <tbody>
+            <tr><td>Thu 5:15 PM</td><td>MIN @ SF</td><td>MIN -4.5</td><td><span class="bar"></span> 68%</td><td>42.5</td><td>54°F · 6 mph wind</td><td>+3.2</td><td>+7.1</td></tr>
+            <tr><td>Sun 10:00 AM</td><td>TB @ BAL</td><td>BAL -2.5</td><td><span class="bar"></span> 60%</td><td>43.5</td><td>54°F · 9 mph wind</td><td>+0.3</td><td>-2.7</td></tr>
+            <tr><td>Sun 10:00 AM</td><td>NO @ CAR</td><td>CAR -5.5</td><td><span class="bar"></span> 70%</td><td>45.5</td><td>56°F · 6 mph wind</td><td>-4.5</td><td>-0.5</td></tr>
+            <tr><td>Sun 1:25 PM</td><td>LA @ SF</td><td>SF -5.5</td><td><span class="bar"></span> 65%</td><td>46.5</td><td>56°F · 4 mph wind</td><td>+8.2</td><td>+1.6</td></tr>
+            <tr><td>Sun 5:20 PM</td><td>BUF @ GB</td><td>BUF -2.5</td><td><span class="bar"></span> 41%</td><td>50.5</td><td>28°F · 7 mph wind</td><td>+8.4</td><td>+3.4</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <figure class="media-frame" id="media-frame" hidden>
+        <img id="image-preview" alt="" hidden>
+        <video id="video-preview" autoplay muted loop playsinline controls hidden></video>
+        <figcaption class="media-caption">Local preview only; the live board hides this on narrow screens.</figcaption>
+        <p class="file-name" id="file-name"></p>
+      </figure>
+    </section>
   </main>
 
   <script>
