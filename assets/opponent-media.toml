@@ -1,5 +1,5 @@
-# Optional local clips for each 49ers opponent.
-# Place silent, short MP4/WebM files under assets/opponents and set a filename.
+# Optional images or silent clips for each 49ers opponent.
+# Place PNG/JPEG/WebP or MP4/WebM files under assets/opponents and set a filename.
 # Blank values intentionally render no placeholder media.
 [opponents]
 ARI = ""
@@ -18,7 +18,7 @@ HOU = ""
 IND = ""
 JAX = ""
 KC = ""
-LA = ""
+LA = "LA.png"
 LAC = ""
 LV = ""
 MIA = ""
