@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+from html.parser import HTMLParser
 import importlib.util
 from pathlib import Path
 import subprocess
@@ -103,46 +104,53 @@ class OpponentResolverTests(unittest.TestCase):
                 oversized = resolve_opponent_media(_ROWS, 2026, 3, manifest_path=manifest)
                 self.assertIn("size", oversized.status)
 
-    def test_render_calls_supported_video_options_only_when_ready(self):
+    def test_decorative_media_keeps_stills_and_has_no_player_controls(self):
+        class MediaParser(HTMLParser):
+            def __init__(self, markup):
+                super().__init__()
+                self.elements = []
+                self.feed(markup)
+
+            def handle_starttag(self, tag, attrs):
+                self.elements.append((tag, dict(attrs)))
+
         class FakeStreamlit:
             def __init__(self):
-                self.captions = []
-                self.videos = []
-                self.containers = []
+                self.markup = []
 
-            def caption(self, value):
-                self.captions.append(value)
-
-            def container(self, **kwargs):
-                self.containers.append(kwargs)
+            def container(self, **_kwargs):
                 return nullcontext()
 
-            def video(self, *args, **kwargs):
-                self.videos.append((args, kwargs))
+            def html(self, markup):
+                self.markup.append(markup)
 
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "opponents"
             root.mkdir()
-            (root / "lar.mp4").write_bytes(b"video")
             manifest = Path(temp) / "manifest.toml"
-            manifest.write_text('[opponents]\nLA = "lar.mp4"\n', encoding="utf-8")
             fake = FakeStreamlit()
             with patch("data.opponent_media.MEDIA_ROOT", root), patch("data.opponent_media.st", fake):
-                result = render_opponent_media(_ROWS, 2026, 3, manifest_path=manifest)
-                self.assertEqual(len(fake.videos), 1)
-                self.assertEqual(fake.videos[0][1], {"format": "video/mp4", "autoplay": True, "loop": True, "muted": True})
-                self.assertEqual(result.opponent, "LA")
-                bye = render_opponent_media([], 2026, 3, manifest_path=manifest)
-                self.assertIsNone(bye.path)
-                self.assertEqual(len(fake.videos), 1)
-                self.assertEqual(fake.captions, [])
-                self.assertEqual(len(fake.containers), 1)
+                for filename, tag in (("lar.mp4", "video"), ("lar.webm", "video"),
+                                      ("lar.png", "img"), ("lar.jpg", "img"), ("lar.webp", "img")):
+                    with self.subTest(filename=filename):
+                        (root / filename).write_bytes(b"media")
+                        manifest.write_text(f'[opponents]\nLA = "{filename}"\n', encoding="utf-8")
+                        selection = render_opponent_media(_ROWS, 2026, 3, manifest_path=manifest)
+                        self.assertEqual(selection.path, root / filename)
+                        [(actual_tag, attrs)] = MediaParser(fake.markup[-1]).elements
+                        self.assertEqual(actual_tag, tag)
+                        self.assertNotIn("controls", attrs)
+                        if tag == "video":
+                            for attribute in ("autoplay", "loop", "muted", "playsinline"):
+                                self.assertIn(attribute, attrs)
+                        else:
+                            self.assertEqual(attrs["alt"], "")
+                fake.markup.clear()
+                self.assertIsNone(render_opponent_media([], 2026, 3, manifest_path=manifest).path)
                 for filename in ("", "missing.mp4", "unsupported.gif"):
                     manifest.write_text(f'[opponents]\nLA = "{filename}"\n', encoding="utf-8")
                     self.assertIsNone(render_opponent_media(_ROWS, 2026, 3, manifest_path=manifest).path)
-                self.assertEqual(len(fake.containers), 1)
-                self.assertEqual(len(fake.videos), 1)
-                self.assertEqual(fake.captions, [])
+                self.assertEqual(fake.markup, [])
 
 
 class ConverterArgumentTests(unittest.TestCase):

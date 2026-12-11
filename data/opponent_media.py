@@ -8,10 +8,12 @@ schedule row.
 
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
+from functools import lru_cache
+from html import escape
 from pathlib import Path
 from typing import Any, Iterable, Mapping
-import mimetypes
 import tomllib
 
 from data.teamref import canonical, team_name
@@ -19,7 +21,11 @@ from data.teamref import canonical, team_name
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = REPO_ROOT / "assets" / "opponent-media.toml"
 MEDIA_ROOT = REPO_ROOT / "assets" / "opponents"
-ALLOWED_EXTENSIONS = frozenset({".mp4", ".webm"})
+MEDIA_MIME_TYPES = {
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+    ".mp4": "video/mp4", ".webm": "video/webm",
+}
+ALLOWED_EXTENSIONS = frozenset(MEDIA_MIME_TYPES)
 # A short, silent loop should stay cheap to serve on a phone connection.
 MAX_MEDIA_BYTES = 8 * 1024 * 1024
 
@@ -197,10 +203,23 @@ def resolve_opponent_media(
     return OpponentMedia(opponent, game, path, "Media ready")
 
 
+@lru_cache(maxsize=2)
+def _media_markup(content: bytes, mime: str) -> str:
+    """Cache the bounded media payload, not a fresh base64 copy every fragment run."""
+    src = f"data:{escape(mime, quote=True)};base64,{base64.b64encode(content).decode('ascii')}"
+    if mime.startswith("image/"):
+        return f'<img src="{src}" alt="" aria-hidden="true">'
+    return (
+        f'<video src="{src}" autoplay muted loop playsinline '
+        'disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>'
+    )
+
+
 def render_border_media(source: Path | bytes, mime: str) -> None:
-    """Use the same native player and gutter for published and local-preview media."""
+    """Render decorative media without player controls, identically in preview and public views."""
+    content = source.read_bytes() if isinstance(source, Path) else source
     with st.container(key="opponent_border", gap=None):
-        st.video(source, format=mime, autoplay=True, loop=True, muted=True)
+        st.html(_media_markup(content, mime))
 
 
 def render_opponent_media(
@@ -214,7 +233,7 @@ def render_opponent_media(
     selection = resolve_opponent_media(games, season, week, manifest_path=manifest_path)
     if st is None or selection.path is None:
         return selection
-    mime = mimetypes.types_map.get(selection.path.suffix.lower(), "video/mp4")
+    mime = MEDIA_MIME_TYPES[selection.path.suffix.lower()]
     render_border_media(selection.path, mime)
     return selection
 
@@ -224,6 +243,7 @@ __all__ = [
     "MANIFEST_PATH",
     "MAX_MEDIA_BYTES",
     "MEDIA_ROOT",
+    "MEDIA_MIME_TYPES",
     "OpponentMedia",
     "find_49ers_game",
     "load_manifest",

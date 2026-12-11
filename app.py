@@ -31,22 +31,23 @@ st.set_page_config(
 st.markdown(
     """
     <style>
+      :root { --board-max-width: 1500px; --board-side-padding: 5rem; }
       [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] { display: none; }
-      .block-container { padding-top: 1.4rem; padding-bottom: 3rem; max-width: 1500px; }
-      /* Decoration uses only the spare viewport margin, never the board's width. */
+      .block-container { padding-top: 1.4rem; padding-bottom: 3rem; max-width: var(--board-max-width); }
+      /* Fill the unused margin and padding, keeping a gap before the visible data. */
       .st-key-opponent_border { display: none; position: fixed; }
       @media (min-width: 1820px) {
+        .block-container { padding-inline: var(--board-side-padding); }
         .st-key-opponent_border {
           display: flex; left: 16px; top: 180px;
-          width: calc((100vw - 1500px) / 2 - 32px);
+          width: calc((100vw - var(--board-max-width)) / 2 + var(--board-side-padding) - 32px);
           max-height: calc(100dvh - 220px);
           pointer-events: none;
         }
-        .st-key-opponent_border video {
-          width: auto !important; max-width: 100%; height: auto !important;
+        .st-key-opponent_border img, .st-key-opponent_border video {
+          display: block; width: auto; max-width: 100%; height: auto;
           max-height: calc(100dvh - 220px); object-fit: contain;
         }
-        .st-key-opponent_border video::-webkit-media-controls { display: none !important; }
       }
 
       .masthead { display: flex; align-items: baseline; gap: 0.6rem; }

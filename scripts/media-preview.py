@@ -14,16 +14,16 @@ sys.path.insert(0, str(ROOT))
 
 import streamlit as st
 
-from data.opponent_media import MAX_MEDIA_BYTES
+from data.opponent_media import MAX_MEDIA_BYTES, MEDIA_MIME_TYPES
 
 
 @st.cache_data(show_spinner="Preparing the published media format…", max_entries=2, ttl=3600)
 def prepare_media(content: bytes, suffix: str) -> tuple[bytes, str]:
-    """Keep final videos unchanged; convert images/GIFs with the publishing CLI."""
-    if suffix in {".mp4", ".webm"}:
+    """Keep stills and final videos unchanged; convert GIFs with the publishing CLI."""
+    if suffix in MEDIA_MIME_TYPES:
         if len(content) > MAX_MEDIA_BYTES:
-            raise ValueError("Published videos must be at most 8 MiB. Convert this file first.")
-        return content, "video/webm" if suffix == ".webm" else "video/mp4"
+            raise ValueError("Published media must be at most 8 MiB. Resize the picture or convert the video first.")
+        return content, MEDIA_MIME_TYPES[suffix]
 
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
