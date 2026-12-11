@@ -61,7 +61,7 @@ class CacheInterfaceTests(unittest.TestCase):
         self.snapshot("board", {"cards": [_GAME], "adj_epa": []})
         app = self.run_app()
         self.assertFalse(app.exception)
-        self.assertEqual(len(app.tabs), 7)
+        self.assertEqual([tab.label for tab in app.tabs][-2:], ["Injury report", "The Bracket"])
         self.assertEqual(len(app.dataframe), 1)
         self.assertEqual(set(self.cache._entries), {view_loader("schedule", 2026)[0],
                                                    view_loader("board", 2026, 9)[0]})
@@ -81,6 +81,34 @@ class CacheInterfaceTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertIn("SF", str(app.dataframe[0].value))
         self.assertIn(view_loader("teams", 2026, 9)[0], self.cache._entries)
+
+    def test_bracket_standings_ignore_week_and_do_not_require_board_data(self):
+        self.snapshot("schedule", [_GAME, {**_GAME, "week": 10}])
+        field = {
+            "season": 2026,
+            "conferences": {
+                "NFC": [
+                    {"seed": seed, "team": team, "wins": 12 - seed, "losses": seed, "ties": 0}
+                    for seed, team in enumerate(["SF", "CHI", "NYG", "CAR", "DET", "MIN", "GB"], 1)
+                ],
+                "AFC": [
+                    {"seed": seed, "team": team, "wins": 12 - seed, "losses": seed, "ties": 0}
+                    for seed, team in enumerate(["BUF", "DEN", "JAX", "PIT", "KC", "CIN", "NE"], 1)
+                ],
+            },
+        }
+        key, _ = view_loader("bracket", 2026)
+        self.cache._write(key, Snapshot(field, time.time()))
+        app = AppTest.from_string("from app import main\nmain()")
+        app.session_state["hub_tabs"] = "The Bracket"
+        app.query_params.update({"season": "2026", "week": "9"})
+        app.run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("San Francisco" in item.proto.body for item in app.get("html")))
+        app.selectbox[2].select(10).run()
+        self.assertFalse(app.exception)
+        self.assertEqual(set(self.cache._entries), {view_loader("schedule", 2026)[0], key})
+        self.assertTrue(any("Buffalo" in item.proto.body for item in app.get("html")))
 
     def test_expired_board_is_not_presented_while_refresh_is_pending(self):
         self.snapshot("schedule", [_GAME])

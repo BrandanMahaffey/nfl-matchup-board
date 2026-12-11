@@ -10,11 +10,13 @@ import weakref
 
 import streamlit as st
 
+from data.bracket import load_bracket
 from data.matchups import build_week_board, league_adj_epa_rows, league_st_rows, league_team_rows
 from data.nfelo import elo_snapshot_coverage
 from data.schedules import load_schedules
 from data.snapshots import SnapshotCache
 from data.wide_stats import league_nflverse_rows, league_ngs_rows
+
 
 
 def snapshot_directory() -> Path:
@@ -49,6 +51,11 @@ def _teams(season: int, week: int):
 
 def view_loader(kind: str, season: int, week: int = 0):
     loaders = {"schedule": _schedule, "board": _board, "teams": _teams,
-               "special": league_st_rows, "nflverse": league_nflverse_rows, "ngs": league_ngs_rows}
-    loader = partial(loaders[kind], season) if kind == "schedule" else partial(loaders[kind], season, week)
-    return f"v1/{kind}/{season}/{week}", loader
+               "bracket": load_bracket, "special": league_st_rows, "nflverse": league_nflverse_rows, "ngs": league_ngs_rows}
+    if kind in {"schedule", "bracket"}:
+        loader = partial(loaders[kind], season)
+        key_week = 0 if kind == "bracket" else week
+    else:
+        loader = partial(loaders[kind], season, week)
+        key_week = week
+    return f"v1/{kind}/{season}/{key_week}", loader

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import time
 from threading import Lock
 from contextlib import contextmanager
@@ -94,6 +95,45 @@ def _fetch(url: str) -> bytes:
             f"Failed to load public source {_source(url)}: {type(exc).__name__}"
         ) from exc
     return response.content
+
+
+def _load_json(url: str):
+    try:
+        return json.loads(_fetch(url))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        _record_source_warning(f"Unable to load public source {_source(url)} (invalid JSON data).")
+        raise DataLoadError(
+            f"Failed to load public source {_source(url)}: invalid JSON data"
+        ) from exc
+
+
+@st.cache_data(ttl=3600, max_entries=32, show_spinner=False)
+def _cached_load_json(url: str):
+    return _load_json(url)
+
+
+def load_json(url: str):
+    """Load JSON through the shared source snapshot and Streamlit caches."""
+    status = _ACTIVE_SNAPSHOT.get()
+    if status is None:
+        return _cached_load_json(url)
+    key = ("json", url)
+    cached = status._loads.get(key)
+    if cached is not None:
+        ok, value = cached
+        if ok:
+            return value
+        raise value  # type: ignore[misc]
+    try:
+        value = _load_json(url)
+    except DataLoadError as exc:
+        status._loads[key] = (False, exc)
+        raise
+    status._loads[key] = (True, value)
+    return value
+
+
+load_json.clear = _cached_load_json.clear
 
 
 def _load_csv(url: str) -> pl.DataFrame:

@@ -4,7 +4,7 @@ Weekly football-pool comparison board. It puts one join per game in front of you
 
 ## Pages and game details
 
-The hub has seven tabs:
+The hub has eight tabs:
 
 - **Matchups** — phone and tablet widths (up to 820px) use responsive cards with kickoff, scores, odds, conditions, adjusted net, and a **View breakdown** link. Wider screens retain the sortable grid and row selection. Game links preserve season, week, and theme. Missing scores are labeled “Not available,” not inferred as final or live.
 - **Power ratings** — latest published current nfelo snapshot and comparisons (source weeks can vary by team; not strict historical/pregame ratings).
@@ -13,6 +13,7 @@ The hub has seven tabs:
 - **nflverse** — nflverse team aggregate tables.
 - **Next Gen** — Next Gen Stats team aggregate views.
 - **Injury report** — weekly game/practice status plus the selected week's IR, PUP, NFI, and suspension roster designations. Before a team's next report is published, the upcoming matchup week shows that team's latest available report and labels its source week. Game/practice statuses and roster lists are independent multi-select filters, so IR and PUP can be toggled together; each roster option shows its current player count.
+- **The Bracket** — a data-driven NFC/AFC playoff field using ESPN's published seeds and records: “If the playoffs started today,” not a prediction. The four division leaders occupy seeds 1–4, seed 1 gets a bye, and Wild Card matchups are 2–7, 3–6, and 4–5. Later rounds remain undecided; NFL reseeding means the lowest remaining seed faces seed 1 in the Divisional round. Standings update automatically through the shared background cache, with no weekly graphic edits. This shows the latest regular-season standings for the selected **season**; the **week** selector does not reconstruct historical seedings. Narrow screens can scroll the bracket within its own panel.
 
 The **game detail** view has a matchup hero (clubs, market and nfelo numbers), the reason the game stands out, availability, and side-by-side bars for passing, rushing, trenches, scoring, and special teams. Its compact phone layout keeps game-detail metrics and panels readable without removing any values. The **Injuries** section combines the full game injury report with reserve-roster designations. The game detail view includes the metric glossary.
 

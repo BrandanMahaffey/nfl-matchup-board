@@ -58,7 +58,7 @@ def main():
         if week is None:
             return 1
 
-        kinds = ["board", "teams", "special", "nflverse", "ngs"] if args.all_views else ["board"]
+        kinds = ["board", "teams", "special", "nflverse", "ngs", "bracket"] if args.all_views else ["board"]
         for kind in kinds:
             try:
                 snapshot = cache.refresh(*view_loader(kind, season, week))
@@ -66,7 +66,8 @@ def main():
                 print(f"{kind}: ERROR {type(exc).__name__}: {exc}", file=sys.stderr)
                 failed = True
                 continue
-            print(f"{kind}: season {season}, week {week}, oldest source {snapshot.oldest_at:.0f}")
+            week_label = "" if kind == "bracket" else f", week {week}"
+            print(f"{kind}: season {season}{week_label}, oldest source {snapshot.oldest_at:.0f}")
             for warning in snapshot.warnings:
                 print(f"Warning: {warning}", file=sys.stderr)
             failed |= bool(snapshot.warnings)

@@ -1811,12 +1811,18 @@ def _back_to_board(season: int, week: int) -> None:
     _set_view(season, week)
     st.rerun(scope="app")
 
+def _render_bracket_page(season: int) -> None:
+    from data.bracket_view import render_bracket
+
+    render_bracket(_snapshot("bracket", season))
+
+
 def _render_hub(cards: list[dict], season: int, week: int) -> None:
     """Render only the selected tab; unvisited reference feeds stay unloaded."""
     if cards:
         st.markdown(_board_summary(cards), unsafe_allow_html=True)
     tabs = st.tabs(
-        ["Matchups", "Power ratings", "Team stats", "Adjusted EPA", "nflverse", "Next Gen", "Injury report"],
+        ["Matchups", "Power ratings", "Team stats", "Adjusted EPA", "nflverse", "Next Gen", "Injury report", "The Bracket"],
         on_change="rerun",
         key="hub_tabs",
     )
@@ -1828,6 +1834,7 @@ def _render_hub(cards: list[dict], season: int, week: int) -> None:
         lambda: _render_nflverse_page(season, week),
         lambda: _render_ngs_page(season, week),
         lambda: _render_league_injuries(cards, season, week),
+        lambda: _render_bracket_page(season),
     ]
     for tab, render in zip(tabs, renderers):
         if tab.open:
@@ -1904,7 +1911,8 @@ def main() -> None:
         st.rerun(scope="app")
 
     try:
-        cards = _cards(season, week)
+        bracket_selected = st.session_state.get("hub_tabs") == "The Bracket" and not qp.get("game")
+        cards = [] if bracket_selected else _cards(season, week)
     except Exception as exc:
         st.error("Could not build this week's board. The upstream data source may be down.")
         st.exception(exc)
