@@ -197,6 +197,12 @@ def resolve_opponent_media(
     return OpponentMedia(opponent, game, path, "Media ready")
 
 
+def render_border_media(source: Path | bytes, mime: str) -> None:
+    """Use the same native player and gutter for published and local-preview media."""
+    with st.container(key="opponent_border", gap=None):
+        st.video(source, format=mime, autoplay=True, loop=True, muted=True)
+
+
 def render_opponent_media(
     games: Any,
     season: int | str | None,
@@ -209,14 +215,7 @@ def render_opponent_media(
     if st is None or selection.path is None:
         return selection
     mime = mimetypes.types_map.get(selection.path.suffix.lower(), "video/mp4")
-    with st.container(key="opponent_border", gap=None):
-        st.video(
-            selection.path,
-            format=mime,
-            autoplay=True,
-            loop=True,
-            muted=True,
-        )
+    render_border_media(selection.path, mime)
     return selection
 
 
@@ -228,6 +227,7 @@ __all__ = [
     "OpponentMedia",
     "find_49ers_game",
     "load_manifest",
+    "render_border_media",
     "render_opponent_media",
     "resolve_opponent",
     "resolve_opponent_media",

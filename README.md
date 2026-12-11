@@ -63,7 +63,7 @@ The local working copy at `D:/NFL-Matchup-Board` is not the deployed app. Own me
 
 ### Preview before upload
 
-Preview is a repository tool, not a public website feature. In your local checkout, double-click `scripts/media-preview.html` to open it in your browser. Without a checkout, [download that HTML file from GitHub](https://github.com/BrandanMahaffey/nfl-matchup-board/blob/main/scripts/media-preview.html) using **Download raw file**, then open the downloaded file. Choose an opponent and a local file; nothing is uploaded or published. The preview shows the original, not the converted output. The public board has no preview button or preview route.
+Preview runs the **actual Streamlit site**, not a mockup, with the same responsive side-media renderer as the public board. On Windows, double-click **`scripts/media-preview.cmd`**. On other systems, run `python -m streamlit run scripts/media-preview.py --server.address 127.0.0.1 --server.port 8502`. Open **Local media preview** at the bottom right and choose your file. Images and GIFs are converted with the same settings used for publishing, so the preview includes the converted result; MP4/WebM files are displayed directly. Conversion requires `ffmpeg` and `ffprobe` on PATH (the local Windows tool installation in `.cache/tools/ffmpeg` is also detected). Files stay on your computer, temporary conversion files are removed, and nothing is written to the manifest or published. Use the normal site controls and resize the browser to inspect the real layout. Reset removes the preview override. The public board has no file picker, preview button, or preview route.
 
 ### Automatic GIF uploads
 
@@ -84,7 +84,7 @@ The editable manifest is `assets/opponent-media.toml`. It lists the 49ers' 31 no
 SEA = "my-seahawks.mp4"
 ```
 
-The 49ers are always the favorite-team anchor; home versus away does not change the assigned media. The default is the opponent for the current regular-season week. A manually selected season/week follows the view. Media is optional decoration in the empty left viewport margin, outside the data layout. It is hidden below 1820px viewport width so it never narrows the board, and fits within the available side margin on wider screens. A bye or absent, missing, or invalid media produces no caption, placeholder, or reserved space. Manifest changes are picked up by the UI fragment reload (about 15 seconds); restarting the server is not required.
+The 49ers are always the favorite-team anchor; home versus away does not change the assigned media. The default is the opponent for the current regular-season week. A manually selected season/week follows the view. Media is optional decoration in the empty left viewport margin, outside the data layout. It is hidden below 1820px viewport width so it never narrows the board. On wider screens, it uses the available gutter with a safety gap, keeps its aspect ratio, and never enlarges beyond the media's native dimensions. A bye or absent, missing, or invalid media produces no caption, placeholder, or reserved space. Manifest changes are picked up by the UI fragment reload (about 15 seconds); restarting the server is not required.
 
 Convert photos, GIFs, or videos offline with the bundled CLI. It requires the already-installed `ffmpeg` and `ffprobe`, strips audio, and defaults to a short 720px, 8-second output no larger than 8 MiB. MP4 output uses faststart; MP4 and WebM are supported:
 

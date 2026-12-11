@@ -34,6 +34,7 @@ class MediaPreviewIsolationTests(unittest.TestCase):
                 self.assertFalse(app.exception)
                 self.assertTrue(any("NFL Matchup Board" in item.value for item in app.markdown))
                 self.assertEqual(len(app.get("iframe")), 0)
+                self.assertEqual(len(app.get("file_uploader")), 0)
                 self.assertFalse(any("Preview your media" == button.proto.label for button in app.get("link_button")))
 
 

@@ -13,7 +13,7 @@ import streamlit as st
 
 from data.board_cache import snapshot_cache, view_loader
 from data.matchups import format_spread
-from data.opponent_media import render_opponent_media
+from data.opponent_media import render_border_media, render_opponent_media
 from data.theme import THEME_IDS, apply as apply_theme, from_query as theme_from_query
 from data.personnel import injury_status_counts
 from data.schedules import current_week as schedule_current_week, format_kickoff_pt
@@ -38,12 +38,13 @@ st.markdown(
       @media (min-width: 1820px) {
         .st-key-opponent_border {
           display: flex; left: 16px; top: 180px;
-          width: min(220px, calc((100vw - 1500px) / 2 - 32px));
+          width: calc((100vw - 1500px) / 2 - 32px);
           max-height: calc(100dvh - 220px);
           pointer-events: none;
         }
         .st-key-opponent_border video {
-          width: 100%; max-height: calc(100dvh - 220px); object-fit: contain;
+          width: auto !important; max-width: 100%; height: auto !important;
+          max-height: calc(100dvh - 220px); object-fit: contain;
         }
         .st-key-opponent_border video::-webkit-media-controls { display: none !important; }
       }
@@ -1860,7 +1861,7 @@ def _render_game(c: dict, season: int, week: int) -> None:
 
 
 @st.fragment(run_every="15s")
-def main() -> None:
+def main(*, media_preview: tuple[bytes, str] | None = None) -> None:
     qp = st.query_params
     seasons = [2026, 2025, 2024]
     try:
@@ -1923,7 +1924,10 @@ def main() -> None:
         _render_game(selected, season, week)
     else:
         _render_hub(cards, season, week)
-    render_opponent_media(schedule_rows, season, week)
+    if media_preview is None:
+        render_opponent_media(schedule_rows, season, week)
+    else:
+        render_border_media(*media_preview)
 
 
 if __name__ == "__main__":
