@@ -51,13 +51,17 @@ class _Entry:
 class SnapshotCache:
     """One coordinator per process, three workers, one in-flight refresh per key.
 
-    Only recently requested views are refreshed. Persisted snapshots survive local
-    restarts; expired data is never returned, even during a provider outage.
+    Recently requested views and views selected by maintenance are refreshed.
+    Persisted snapshots survive local restarts; expired data is never returned,
+    even during a provider outage.
     """
 
-    def __init__(self, directory: Path, *, clock=time.time, start_worker=True):
+    def __init__(self, directory: Path, *, clock=time.time, start_worker=True,
+                 maintain: Callable[[SnapshotCache], None] | None = None):
         self.directory = Path(directory)
         self.clock = clock
+        self._maintain = maintain
+        self._next_maintenance = 0
         self._entries: dict[str, _Entry] = {}
         self._condition = threading.Condition()
         self._closed = False
@@ -189,6 +193,17 @@ class SnapshotCache:
         cache = reference()
         if cache is None:
             return False
+        with cache._condition:
+            if cache._closed:
+                return False
+        now = cache.clock()
+        if cache._maintain is not None and cache._next_maintenance <= now:
+            cache._next_maintenance = now + RETRY_DELAY
+            try:
+                cache._maintain(cache)
+            except Exception:
+                # Schedule/schema failures must not stop existing feed refreshes.
+                _LOG.exception("Background view selection failed")
         with cache._condition:
             if cache._closed:
                 return False

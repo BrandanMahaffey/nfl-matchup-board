@@ -9,15 +9,17 @@ from pathlib import Path
 import weakref
 from typing import NamedTuple
 
+import polars as pl
 import streamlit as st
 
 from data.bracket import load_bracket
 from data.matchups import build_week_board, league_adj_epa_rows, league_st_rows, league_team_rows
 from data.nfelo import elo_snapshot_coverage
-from data.schedules import load_schedules
+from data.schedules import current_week, load_schedules
 from data.snapshots import SnapshotCache
 from data.wide_stats import league_nflverse_rows, league_ngs_rows
 
+DEFAULT_SEASON = 2026
 WARM_VIEWS = ("board", "teams", "ngs", "nflverse", "special", "bracket")
 
 
@@ -40,7 +42,7 @@ def _close_snapshot_cache(reference) -> None:
 
 @st.cache_resource(show_spinner=False)
 def snapshot_cache() -> SnapshotCache:
-    cache = SnapshotCache(snapshot_directory())
+    cache = SnapshotCache(snapshot_directory(), maintain=_warm_current_views)
     atexit.register(_close_snapshot_cache, weakref.ref(cache))
     return cache
 
@@ -67,6 +69,14 @@ def view_loader(kind: str, season: int, week: int = 0):
         loader = partial(loaders[kind], season, week)
         key_week = week
     return f"v1/{kind}/{season}/{key_week}", loader
+
+
+def _warm_current_views(cache: SnapshotCache) -> None:
+    """Keep the landing week's views active even after every browser disconnects."""
+    schedule, _ = cache.request(*view_loader("schedule", DEFAULT_SEASON))
+    if schedule is not None:
+        week = current_week(pl.DataFrame(schedule.payload))
+        warm_views(cache, DEFAULT_SEASON, week)
 
 
 def warm_views(cache: SnapshotCache, season: int, week: int) -> WarmState:

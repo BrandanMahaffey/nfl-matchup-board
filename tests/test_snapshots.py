@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 import json
 from pathlib import Path
 import tempfile
@@ -7,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from data.board_cache import WARM_VIEWS, warm_views
+from data.board_cache import DEFAULT_SEASON, WARM_VIEWS, _warm_current_views, view_loader, warm_views
 from data.snapshots import MAX_AGE, REFRESH_AGE, Snapshot, SnapshotCache
 
 
@@ -183,6 +184,100 @@ class SnapshotTests(unittest.TestCase):
             self.cache.refresh(*loader("ngs", 2026, 14))
             self.assertEqual(warm_views(self.cache, 2026, 14).status, "ready")
 
+
+
+class UnattendedWarmTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.now = time.time()
+        self.revision = 0
+        self.fail_board = False
+        today = date.today()
+        self.schedule = [
+            {"game_type": "REG", "week": 15, "gameday": today.isoformat(), "home_score": None},
+            {"game_type": "REG", "week": 16, "gameday": (today + timedelta(days=7)).isoformat(), "home_score": None},
+        ]
+        self.status = SimpleNamespace(oldest_at=self.now, warnings=[])
+        self.source = patch("data.snapshots.source_snapshot")
+        self.source.start().return_value.__enter__.return_value = self.status
+        self.addCleanup(self.source.stop)
+        self.loaders = patch("data.board_cache.view_loader", side_effect=self.loader)
+        self.loaders.start()
+        self.addCleanup(self.loaders.stop)
+        self.cache = SnapshotCache(
+            Path(self.directory.name), clock=lambda: self.now, maintain=_warm_current_views
+        )
+        self.addCleanup(self.cache.close)
+        self.wait_for(lambda: self.ready("schedule"))
+        self.advance(60)
+        self.wait_for(lambda: all(self.ready(kind, 15) for kind in WARM_VIEWS))
+
+    def loader(self, kind, season, week=0):
+        key, _ = view_loader(kind, season, week)
+
+        def load():
+            if kind == "schedule":
+                return [dict(row) for row in self.schedule]
+            if kind == "board" and self.fail_board:
+                raise RuntimeError("board feed unavailable")
+            return {"feed": kind, "week": week, "revision": self.revision}
+
+        return key, load
+
+    def ready(self, kind, week=0):
+        key, _ = view_loader(kind, DEFAULT_SEASON, week)
+        entry = self.cache._entries.get(key)
+        return (
+            entry is not None and entry.snapshot is not None
+            and entry.snapshot.oldest_at == self.now and not entry.refreshing
+        )
+
+    def all_ready(self, week):
+        return self.ready("schedule") and all(self.ready(kind, week) for kind in WARM_VIEWS)
+
+    def wait_for(self, predicate):
+        with self.cache._condition:
+            self.assertTrue(self.cache._condition.wait_for(predicate, timeout=3))
+
+    def advance(self, seconds):
+        with self.cache._condition:
+            self.now += seconds
+            self.status.oldest_at = self.now
+            self.revision += 1
+            self.cache._condition.notify_all()
+
+    def test_current_week_refreshes_for_hours_without_any_browser_requests(self):
+        # Advance four refresh cycles without request() or warm_views() calls.
+        for _ in range(4):
+            self.advance(REFRESH_AGE)
+            self.wait_for(lambda: self.all_ready(15))
+        key, _ = view_loader("board", DEFAULT_SEASON, 15)
+        snapshot, error = self.cache.request(key, lambda: self.fail("visitor must not fetch"))
+        self.assertIsNone(error)
+        self.assertEqual(snapshot.payload["revision"], self.revision)
+        self.assertTrue(snapshot.fresh(self.now))
+
+    def test_next_week_warms_without_a_visitor_and_failed_refresh_recovers(self):
+        self.schedule[0]["home_score"] = 24
+        self.advance(REFRESH_AGE)
+        self.wait_for(lambda: self.ready("schedule"))
+        self.advance(60)
+        # Schedule and bracket are season-wide; only weekly views need rebuilding.
+        self.wait_for(lambda: all(self.ready(kind, 16) for kind in WARM_VIEWS if kind != "bracket"))
+        key, _ = view_loader("board", DEFAULT_SEASON, 16)
+        self.fail_board = True
+        self.advance(REFRESH_AGE)
+        self.wait_for(lambda: self.cache._entries[key].error is not None)
+        with self.cache._condition:
+            snapshot = self.cache._entries[key].snapshot
+            self.assertTrue(snapshot.fresh(self.now))
+        self.fail_board = False
+        self.advance(60)
+        self.wait_for(lambda: self.ready("board", 16))
+        snapshot, error = self.cache.request(key, lambda: self.fail("visitor must not fetch"))
+        self.assertIsNone(error)
+        self.assertEqual(snapshot.payload, {"feed": "board", "week": 16, "revision": self.revision})
 
 
 if __name__ == "__main__":

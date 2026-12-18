@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 import polars as pl
 import streamlit as st
 
-from data.board_cache import snapshot_cache, view_loader, warm_views
+from data.board_cache import DEFAULT_SEASON, snapshot_cache, view_loader, warm_views
 from data.board_view import BoardRow, render_board
 from data.matchups import format_spread
 from data.opponent_media import render_border_media, render_opponent_media
@@ -1829,13 +1829,13 @@ def _masthead_html(sources: str, status: str = "warming", failed: tuple[str, ...
 @st.fragment(run_every="15s")
 def main(*, media_preview: tuple[bytes, str] | None = None) -> None:
     qp = st.query_params
-    seasons = [2026, 2025, 2024]
+    seasons = [DEFAULT_SEASON, 2025, 2024]
     try:
-        qp_season = int(qp.get("season", 2026))
+        qp_season = int(qp.get("season", DEFAULT_SEASON))
     except (TypeError, ValueError):
-        qp_season = 2026
+        qp_season = DEFAULT_SEASON
     if qp_season not in seasons:
-        qp_season = 2026
+        qp_season = DEFAULT_SEASON
 
     theme = theme_from_query()
     apply_theme(theme)
